@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software" data-radius="sharp" data-ground="sage" data-mode="dark" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leazy IDE：本地 IDE 与文件管理器</title>
+<meta name="description" content="文件树、代码编辑、搜索、比较和终端都在一个本地窗口。Windows 10/11 安装包 129 MB，离线可用。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Leazy IDE：本地 IDE 与文件管理器">
+<meta property="og:description" content="一个窗口打开工作区：文件树、Monaco 编辑器、全文搜索、文件比较和终端。">
+<meta property="og:image" content="https://laezy-coder.github.io/Leazy-IDE/share.jpg">
+<meta property="og:url" content="https://laezy-coder.github.io/Leazy-IDE/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#161c1a">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="canonical" href="https://laezy-coder.github.io/Leazy-IDE/">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<link rel="stylesheet" href="assets/ui/search/fragment.css">
+<link rel="stylesheet" href="assets/ui/files/fragment.css">
+<link rel="stylesheet" href="assets/ui/code/fragment.css">
+<link rel="stylesheet" href="assets/ui/terminal-run/fragment.css">
+<link rel="stylesheet" href="assets/ui/toggles/fragment.css">
+<link rel="stylesheet" href="assets/ui/diff-review/fragment.css">
+<link rel="stylesheet" href="assets/ui/doc/fragment.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/line-carries-colour/moment.js">
+<style>
+:root {
+  --p-bg: #161c1a; --p-surface: #1f2725; --p-ink: #e3e2da; --p-muted: #8e948d;
+  --p-accent: #9fc7b8; --p-accent-ink: #161c1a; --p-action: #9fc7b8; --p-action-ink: #161c1a;
+  --p-inv-bg: #e3e2da; --p-inv-surface: #d3d2cb; --p-inv-ink: #161c1a; --p-inv-muted: #555a55;
+  --p-inv-accent: #161c1a; --p-inv-accent-ink: #e3e2da; --p-inv-action: #161c1a; --p-inv-action-ink: #e3e2da;
+  --font-display: "Host Grotesk", system-ui, sans-serif;
+  --font-text: "Host Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500; --display-tracking: -0.035em; --display-tracking-xl: -0.04em;
+}
+/* the app frame (sections-library.md, app-frame), its panes on the kit's dark surface */
+.app.ui {
+  --fx-bg: var(--p-surface);
+  --fx-surface: color-mix(in oklab, var(--p-surface) 86%, var(--p-bg));
+  --fx-ink: var(--p-ink); --fx-muted: var(--p-muted);
+  --fx-accent: var(--p-accent); --fx-accent-ink: var(--p-accent-ink);
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  margin-top: var(--s-7); background: var(--u-bg);
+  border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow);
+}
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.app .ui-win { width: 100%; }
+.app .ui-win__ph, .app .ui-win__search .ui-kbd { display: none; }
+.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+.app .ui-win__row > .ui-avatar { background: none; box-shadow: none; }
+.app .ui-win__row > .ui-avatar img { width: 18px; height: 18px; }
+@media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (max-width: 1023px) {
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane--list::after { display: none; }
+  .app .ui-win__side { display: none; }
+  .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+}
+/* the hero's window: the app at its real density, dark in a lit frame */
+.hero__window .hw {
+  --fx-bg: #1b211f; --fx-surface: #202724; --fx-ink: #e3e2da; --fx-muted: #8f958e;
+  --fx-accent: #9fc7b8; --fx-accent-ink: #161c1a;
+  background: var(--fx-bg);
+  display: grid; grid-template-rows: 40px minmax(0, 1fr); height: 560px;
+  border-radius: 12px; overflow: hidden;
+  box-shadow: 0 40px 90px -40px rgb(0 0 0 / .6), 0 0 0 1px rgb(0 0 0 / .2);
+}
+.hw__bar { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--u-surface); border-bottom: 1px solid var(--u-line); color: var(--u-muted); font-size: 12px; }
+.hw__bar b { color: var(--u-ink); font-weight: 500; }
+.hw__search { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--u-fill-2); }
+.hw__search .ui-icon { width: 12px; height: 12px; }
+.hw__kbd { font: 500 11px/1 var(--ui-mono); padding: 2px 4px; border-radius: 4px; background: var(--u-fill-3); }
+.hw__win { display: inline-flex; gap: 13px; color: var(--u-soft); letter-spacing: 0; }
+.hw__body { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 0; }
+.hw__tree { padding: 10px 8px; border-right: 1px solid var(--u-line); font-size: 12.5px; line-height: 24px; color: var(--u-muted); overflow: hidden; }
+.hw__proj { display: flex; align-items: center; gap: 5px; padding: 0 6px 6px; color: var(--u-ink); font-weight: 500; }
+.hw__row { display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 6px; border-radius: 5px; white-space: nowrap; }
+.hw__row.is-on { background: color-mix(in oklab, var(--u-accent) 13%, transparent); color: var(--u-ink); }
+.hw__row img { width: 14px; height: 14px; flex: none; }
+.hw__caret { width: 9px; flex: none; color: var(--u-soft); font-size: 10px; text-align: center; }
+.hw__i1 { padding-left: 18px; } .hw__i2 { padding-left: 36px; } .hw__i3 { padding-left: 54px; }
+.hw__edit { display: grid; grid-template-rows: 38px 26px minmax(0, 1fr) 26px; min-width: 0; background: var(--u-bg); }
+.hw__tabs { display: flex; align-items: stretch; background: var(--u-fill); border-bottom: 1px solid var(--u-line); }
+.hw__tab { display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 12px; color: var(--u-muted); border-right: 1px solid var(--u-line); }
+.hw__tab.is-on { background: none; color: var(--u-ink); border-bottom: 1px solid var(--u-accent); }
+.hw__tab i { font: 600 9px/1 var(--ui-mono); font-style: normal; color: var(--u-accent); }
+.hw__saved { margin-left: auto; align-self: center; padding-right: 12px; font-size: 11px; color: var(--u-muted); }
+.hw__crumb { display: flex; align-items: center; gap: 6px; padding: 0 14px; font-size: 11px; color: var(--u-soft); }
+.hw__code { margin: 0; padding: 4px 0 8px; font: 12.5px/20px var(--ui-mono); color: color-mix(in oklab, var(--u-ink) 72%, var(--u-bg)); overflow: hidden; }
+.hw__code .ln { position: relative; display: block; padding: 0 14px 0 46px; white-space: pre; }
+.hw__code .ln::before { content: attr(data-n); position: absolute; left: 0; width: 32px; text-align: right; color: var(--u-soft); }
+.hw__code .ln.is-sel { background: color-mix(in oklab, var(--u-accent) 10%, transparent); box-shadow: inset 2px 0 0 var(--u-accent); }
+.hw__code .k { color: color-mix(in oklab, var(--u-accent) 70%, var(--u-ink)); font-weight: 500; }
+.hw__code .f { color: var(--u-ink); }
+.hw__code .s { color: color-mix(in oklab, var(--u-ink) 80%, var(--u-accent)); }
+.hw__code .c { color: var(--u-soft); font-style: italic; }
+.hw__status { display: flex; align-items: center; gap: 14px; padding: 0 12px; font-size: 11px; color: var(--u-muted); background: var(--u-surface); border-top: 1px solid var(--u-line); }
+.hw__status b { color: var(--u-accent); font-weight: 500; }
+@media (max-width: 639px) {
+  .hero__window .hw { height: 460px; }
+  .hw__body { grid-template-columns: minmax(0, 1fr); }
+  .hw__tree { display: none; }
+  .hw__bar .hw__search span { display: none; }
+}
+/* card panels and the menu card */
+#features .panel { --p-h: 336px; }
+@media (min-width: 1024px) and (max-width: 1279px) { #features .panel { --p-h: 230px; } }
+@media (max-width: 1023px) { #features .panel { --p-h: 160px; } }
+@media (max-width: 639px) {
+  #features .panel { --p-h: 140px; }
+  #features .card { --c-pad: 16px; }
+  #features h3 { font-size: 20px; }
+  #features .card > p { font-size: 13px; line-height: 1.4; }
+  #features .section-head h2 .muted, #files .section-head h2 .muted { display: none; }
+  #features .card--appearance { display: none; }
+  #features .stage { --fade-h: 24px; }
+  #features .card--editor .stage, #features .card--term .stage { -webkit-mask: none; mask: none; }
+  #features .card--editor .ui-code__ln:nth-child(n+5) { display: none; }
+  #features > .wrap { justify-content: space-between; }
+  #features > .wrap > .group { min-height: calc(100lvh - 144px); }
+  #features > .wrap > .group > .grid { flex: 1 1 auto; align-content: stretch; }
+  #features > .wrap > .group, #features > .wrap > .grid { margin-block: 0; }
+  #features > .wrap > .grid { flex: 0 0 auto; min-height: calc(100lvh - 144px); align-content: stretch; }
+  .nav__actions .btn { display: none; }
+  #files .stage { --fade-h: 32px; }
+}
+.nav .menu-card .panel { --p-h: 160px; }
+/* the workspace band: a step darker than the page; the app frame takes what the heading leaves */
+#workspace { background: #101614; }
+#workspace > .wrap { height: 100%; }
+#workspace .app { flex: 1 1 0; }
+/* the bento's own breakpoints (sections-library, bento) */
+#features .card--wide { grid-column: 1 / span 6; }
+#features .card--small { grid-column: span 4; }
+#features .card--editor { grid-column: 7 / span 6; }
+@media (max-width: 1023px) { #features .card--wide, #features .card--editor, #features .card--small { grid-column: 1 / -1; } }
+/* the file tiles sit a step lighter than the inverse frame */
+#files .stage { --frag: #f1f0e8; }
+#files .t-body { color: color-mix(in oklab, var(--ink) 66%, var(--bg)); }
+#files .ui-file__kind { color: color-mix(in oklab, var(--u-ink) 78%, var(--u-bg)); }
+#features .ui-term { --u-muted: color-mix(in oklab, var(--u-ink) 76%, var(--u-bg)); }
+#features .ui-toggles { --u-muted: color-mix(in oklab, var(--u-ink) 74%, var(--u-bg)); }
+#workspace .ui-win { --u-muted: color-mix(in oklab, var(--u-ink) 72%, var(--u-bg)); }
+#contact .btn--primary:hover, #contact .btn--primary:focus-visible, #contact .btn--primary:active { background: var(--action); }
+#files.mo-lc { --mo-gap: 40px; }
+#files { padding-block: 72px 48px; }
+@media (max-width: 639px) {
+  #files { padding-block: 64px 32px; }
+  #faq { --hm: 1; padding-block: 80px 32px; }
+  #faq > .wrap { justify-content: flex-start; }
+  #faq .faq__item { padding-block: 8px; }
+  #faq .faq__item > h3 { font-size: 16px; line-height: 1.35; }
+  #faq .faq__item p { font-size: 13px; line-height: 1.45; }
+  #faq .faq__mark { width: 40px; height: 40px; margin-top: 4px; }
+  #faq .faq__mark img { width: 40px; height: 40px; }
+  #contact { padding-block: 40px 48px; }
+  #contact .closing__cta { gap: 24px; }
+  #contact .closing__links { gap: 32px; }
+  #contact .footer__legal { padding-top: 0; }
+  #contact .btn--xl { height: 56px; }
+  .hero__c .pill { width: 100%; justify-content: center; }
+}
+@media (max-width: 1023px) {
+  .hw__code, .hw__code .ln { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ui-diff__code { font-size: 11.5px; }
+  .ui-code__pre, .ui-code__ln { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+@media (max-width: 639px) {
+  .ui-code__pre { font-size: 11px; line-height: 18px; }
+  .ui-code__chip { display: none; }
+  .ui-diff__head .ui-chip { display: none; }
+}
+.hero__window .loop-pause:focus-visible { outline: 2px solid #161c1a; outline-offset: 2px; }
+.faq__mark { width: 64px; margin-top: 8px; }
+.faq__mark img { width: 64px; height: 64px; }
+/* download is a placeholder until the first public build */
+.linkbtn { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.linkbtn:hover { color: var(--action); }
+.dl-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 80; max-width: calc(100vw - 32px); padding: 14px 20px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 14px; line-height: 1.45; box-shadow: 0 12px 32px rgb(0 0 0 / .28); }
+.dl-toast[hidden] { display: none; }
+/* the panel cuts these rows at these widths; hide the text it already clips */
+@media (min-width: 1280px) {
+  #files .ui-file:nth-child(n+13) :is(.ui-file__name, .ui-file__kind) { visibility: hidden; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .hw__code { font-size: 11px; line-height: 18px; }
+  .ui-diff__code { font-size: 11.5px; }
+  #files .ui-file:nth-child(n+9) :is(.ui-file__name, .ui-file__kind) { visibility: hidden; }
+}
+@media (max-width: 1279px) {
+  #features .card--term .ui-term { width: 100%; }
+  #features .card--term .ui-term__ln:nth-child(n+5):not(.ui-term__sum):not(.ui-term__done) { display: none; }
+  #features .card--term .stage, #features .card--editor .stage { -webkit-mask: none; mask: none; }
+  #features .card--editor .ui-code__ln:nth-child(n+9) { display: none; }
+  .ui-diff__code { font-size: 11.5px; }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  #features .card--term .ui-term__ln:nth-child(n+5) { display: none; }
+  #features .card--wide, #features .card--editor, #features .card--small { grid-column: auto / span 6; }
+  #features .group > .grid { flex: 1 1 auto; min-height: 0; align-content: stretch; }
+  #features > .wrap > .grid { align-self: stretch; align-content: stretch; }
+}
+@media (max-width: 1023px) {
+  #features .card--doc .ui-doc__text:last-of-type,
+  #features .ui-search__row:nth-of-type(3) { display: none; }
+  #files .ui-file:nth-child(n+13) :is(.ui-file__name, .ui-file__kind) { visibility: hidden; }
+}
+@media (max-width: 639px) {
+  #features .card--term .ui-term__ln:nth-child(n+6):not(.ui-term__sum):not(.ui-term__done) { display: none; }
+  #features .card--editor .ui-code__ln:nth-child(n+5) { display: none; }
+  #files .ui-file:nth-child(n+7) :is(.ui-file__name, .ui-file__kind) { visibility: hidden; }
+}
+/* the app's file-type marks in the compact list */
+.ui-avatar img { display: block; }
+</style>
+</head>
+<body class="bg-paper bg-topglow">
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">跳到内容</a>
+    <a class="nav__logo" href="#top">Leazy IDE</a>
+    <nav class="nav__links" aria-label="主导航">
+      <div class="nav__item">
+        <a class="nav__link" href="#features">功能 <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">工作区</p>
+              <a href="#workspace">文件树<span>展开、拖拽、多选</span></a>
+              <a href="#features">编辑器<span>Monaco 多标签</span></a>
+              <a href="#features">命令面板<span>Ctrl+Shift+P</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">文件</p>
+              <a href="#files">预览<span>图片、PDF、Markdown</span></a>
+              <a href="#workspace">比较<span>并排或内联</span></a>
+              <a href="#faq">收藏<span>文件夹和文件</span></a>
+            </div>
+            <a class="menu-card span-3 start-10" href="#features">
+              <div class="panel"><div class="stage stage--fade-br"><div class="at-corner" style="--ax:24px;--ay:24px">
+                <div class="ui ui-panel ui-search">
+                  <div class="ui-search__field"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-search__q">revealDir</span><kbd class="ui-search__kbd">Ctrl F</kbd></div>
+                  <div class="ui-search__group">工作区</div>
+                  <ul class="ui-search__list">
+                    <li class="ui-search__row is-sel"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t">const <b>revealDir</b> = useCallback(</span><span class="ui-search__m">useFileTree.ts</span></li>
+                    <li class="ui-search__row"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t">await <b>revealDir</b>(item.path)</span><span class="ui-search__m">AppShell.tsx</span></li>
+                  </ul>
+                </div>
+              </div></div></div>
+              <span class="t-card">内容索引</span>
+              <span class="t-small muted">重复搜索不再重扫工作区</span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#workspace">工作区</a></div>
+      <div class="nav__item"><a class="nav__link" href="#files">文件</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">问答</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="https://github.com/laezy-coder/Leazy-IDE" target="_blank" rel="noopener">GitHub</a>
+      <button class="btn btn--primary" type="button" data-download>下载 Windows 版</button>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="菜单">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <span class="pill"><span>v0.1.0</span><span class="muted">Windows 10/11 · 安装包即将提供</span></span>
+        <h1 id="hero-h">给开发者的本地 IDE 与文件管理器</h1>
+        <p class="hero__lead">文件树、编辑器、搜索、比较和终端在同一个窗口。打开一个文件夹就能开始，本地运行，离线可用。</p>
+        <div class="btn-row">
+          <button class="btn btn--primary" type="button" data-download>下载 Windows 版<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button>
+          <a class="btn btn--secondary" href="#workspace">查看工作区</a>
+        </div>
+      </div>
+      <div class="hero__window" data-fx="grain-gradient" data-fx-seed="31" role="img" aria-label="Leazy IDE 打开 my-project 工作区：左侧是文件树，右侧是 useFileTree.ts 的代码">
+        <div class="ly-piece ui hw ui-hw" aria-hidden="true">
+          <div class="hw__bar">
+            <span class="ui-dots"><i></i><i></i><i></i></span>
+            <span><b>Leazy IDE</b></span>
+            <span class="ui-spacer"></span>
+            <span class="hw__search"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span>搜索文件</span><span class="hw__kbd">Ctrl F</span></span>
+            <span class="ui-spacer"></span>
+            <span class="hw__win">— □ ×</span>
+          </div>
+          <div class="hw__body">
+            <div class="hw__tree">
+              <div class="hw__proj"><span class="hw__caret">▾</span>my-project</div>
+              <div class="hw__row hw__i1"><span class="hw__caret">▾</span>src</div>
+              <div class="hw__row hw__i2"><span class="hw__caret">▾</span>components</div>
+              <div class="hw__row hw__i3"><img data-icon="ts" src="assets/icons/ts.svg" alt="">AppShell.tsx</div>
+              <div class="hw__row hw__i3"><img data-icon="ts" src="assets/icons/ts.svg" alt="">EditorPane.tsx</div>
+              <div class="hw__row hw__i3"><img data-icon="ts" src="assets/icons/ts.svg" alt="">FileTree.tsx</div>
+              <div class="hw__row hw__i2"><span class="hw__caret">▾</span>hooks</div>
+              <div class="hw__row hw__i3"><img data-icon="ts" src="assets/icons/ts.svg" alt="">useEditorTabs.ts</div>
+              <div class="hw__row hw__i3 is-on"><img data-icon="ts" src="assets/icons/ts.svg" alt="">useFileTree.ts</div>
+              <div class="hw__row hw__i2"><span class="hw__caret">▾</span>lib</div>
+              <div class="hw__row hw__i3"><img data-icon="ts" src="assets/icons/ts.svg" alt="">leazy.ts</div>
+              <div class="hw__row hw__i1"><img data-icon="md" src="assets/icons/md.svg" alt="">README.md</div>
+              <div class="hw__row hw__i1"><img data-icon="json" src="assets/icons/json.svg" alt="">package.json</div>
+            </div>
+            <div class="hw__edit">
+              <div class="hw__tabs">
+                <span class="hw__tab is-on"><i>TS</i>useFileTree.ts</span>
+                <span class="hw__tab"><i>TSX</i>AppShell.tsx</span>
+                <span class="hw__saved">已保存</span>
+              </div>
+              <div class="hw__crumb">src / hooks / <span>useFileTree.ts</span></div>
+              <pre class="hw__code"><code><span class="ln" data-n="14"><span class="k">export function</span> <span class="f">useFileTree</span>(workspaceId: string | null, rootPath: string | null) {</span>
+<span class="ln" data-n="15">  <span class="k">const</span> [dirCache, setDirCache] = <span class="f">useState</span>&lt;Map&lt;string, DirEntry[]&gt;&gt;(<span class="k">new</span> <span class="f">Map</span>())</span>
+<span class="ln" data-n="16">  <span class="k">const</span> [expandedDirs, setExpandedDirs] = <span class="f">useState</span>&lt;Set&lt;string&gt;&gt;(<span class="k">new</span> <span class="f">Set</span>())</span>
+<span class="ln" data-n="17">  <span class="k">const</span> [loadingDirs, setLoadingDirs] = <span class="f">useState</span>&lt;Set&lt;string&gt;&gt;(<span class="k">new</span> <span class="f">Set</span>())</span>
+<span class="ln" data-n="18">  <span class="k">const</span> [error, setError] = <span class="f">useState</span>&lt;string | null&gt;(<span class="k">null</span>)</span>
+<span class="ln" data-n="19">  <span class="k">const</span> [rootLoading, setRootLoading] = <span class="f">useState</span>(<span class="k">false</span>)</span>
+<span class="ln" data-n="20">  <span class="k">const</span> rootRef = <span class="f">useRef</span>&lt;string | null&gt;(<span class="k">null</span>)</span>
+<span class="ln" data-n="21">  <span class="k">const</span> initTokenRef = <span class="f">useRef</span>(<span class="n">0</span>)</span>
+<span class="ln" data-n="22">&nbsp;</span>
+<span class="ln is-sel" data-n="23">  <span class="k">const</span> <span class="f">loadDir</span> = <span class="f">useCallback</span>(<span class="k">async</span> (dir: string): Promise&lt;DirEntry[] | null&gt; =&gt; {</span>
+<span class="ln" data-n="24">    <span class="k">const</span> leazy = <span class="f">getLeazy</span>()</span>
+<span class="ln" data-n="25">    <span class="k">if</span> (!leazy) <span class="k">return</span> <span class="k">null</span></span>
+<span class="ln" data-n="26">    <span class="k">const</span> res = <span class="k">await</span> leazy.fs.<span class="f">listDir</span>({ path: dir })</span>
+<span class="ln" data-n="27">    <span class="k">if</span> (!res.ok) {</span>
+<span class="ln" data-n="28">      <span class="f">setError</span>(res.error.message)</span>
+<span class="ln" data-n="29">      <span class="k">return</span> <span class="k">null</span></span>
+<span class="ln" data-n="30">    }</span>
+<span class="ln" data-n="31">    <span class="f">setError</span>(<span class="k">null</span>)</span>
+<span class="ln" data-n="32">    <span class="f">setDirCache</span>((prev) =&gt; {</span>
+<span class="ln" data-n="33">      <span class="k">const</span> next = <span class="k">new</span> <span class="f">Map</span>(prev)</span>
+</code></pre>
+              <div class="hw__status"><span>TypeScript</span><span>UTF-8</span><span>Ln 23, Col 3</span><span class="ui-spacer"></span><span><b>●</b> 已保存</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="workspace" aria-labelledby="workspace-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5"><h2 id="workspace-h">改完的文件，并排看差异</h2></div>
+        <div class="span-6 start-7 stack-4">
+          <p class="t-lead">在文件树里选中两个文件就能比较。左边是工作区，右边是改动；可以并排或内联查看，也能交换左右。</p>
+          <a class="link" href="#files">查看文件管理</a>
+        </div>
+      </div>
+      <div class="ui app fill" role="img" aria-label="Leazy IDE 的文件比较：左侧是工作区文件列表，右侧是 useFileTree.ts 的差异">
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb"><b>Leazy IDE</b> <i>/</i> <b>my-project</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">搜索文件</span><span class="ui-kbd">Ctrl F</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>资源管理器<em>10</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>搜索</span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.5"/><circle cx="5" cy="12" r="1.5"/><circle cx="11" cy="6" r="1.5"/><path d="M5 5.5v5M11 7.5c0 2.5-6 1.8-6 4"/></svg>源代码管理<em>2</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m8 2 1.8 3.7 4.2.6-3 2.9.7 4.1L8 11.4 4.3 13.3l.7-4.1-3-2.9 4.2-.6z"/></svg>收藏<em>3</em></span>
+                <span class="ui-win__label">视图</span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3.5 4h9M3.5 8h9M3.5 12h6"/></svg>大纲</span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>时间线</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>文件</span><span>位置</span><span>状态</span><span>大小</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-win__who">useFileTree.ts</span><span class="ui-win__sub">src/hooks</span><span class="ui-win__st is-you">已修改</span><span class="ui-win__age">5.8 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-win__who">FileTree.tsx</span><span class="ui-win__sub">src/components</span><span class="ui-win__st is-you">已修改</span><span class="ui-win__age">24.5 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-win__who">AppShell.tsx</span><span class="ui-win__sub">src/components</span><span class="ui-win__st">已打开</span><span class="ui-win__age">55.9 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-win__who">DiffView.tsx</span><span class="ui-win__sub">src/components</span><span class="ui-win__st">已打开</span><span class="ui-win__age">5.3 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-win__who">EditorPane.tsx</span><span class="ui-win__sub">src/components</span><span class="ui-win__st is-done">已保存</span><span class="ui-win__age">10.4 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-win__who">useEditorTabs.ts</span><span class="ui-win__sub">src/hooks</span><span class="ui-win__st is-done">已保存</span><span class="ui-win__age">11.9 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="md" src="assets/icons/md.svg" alt=""></span><span class="ui-win__who">README.md</span><span class="ui-win__sub">根目录</span><span class="ui-win__st is-done">已保存</span><span class="ui-win__age">15.9 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="json" src="assets/icons/json.svg" alt=""></span><span class="ui-win__who">package.json</span><span class="ui-win__sub">根目录</span><span class="ui-win__st is-done">已保存</span><span class="ui-win__age">2.5 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-win__who">symbol-search.ts</span><span class="ui-win__sub">shared</span><span class="ui-win__st is-done">已保存</span><span class="ui-win__age">4.2 KB</span></li>
+                  <li class="ui-win__row"><span class="ui-avatar"><img data-icon="txt" src="assets/icons/txt.svg" alt=""></span><span class="ui-win__who">schema.prisma</span><span class="ui-win__sub">prisma</span><span class="ui-win__st is-done">已保存</span><span class="ui-win__age">3.6 KB</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open">
+          <div class="ui ui-panel ui-diff">
+            <div class="ui-diff__head">
+              <svg class="ui-icon ui-diff__fold" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.25 3.5 3.5 3.5-3.5"/></svg>
+              <span class="ui-diff__tool" aria-hidden="true"><img src="assets/ui/icons/typescript.svg" alt=""></span>
+              <span class="ui-diff__repo">my-project</span><i class="ui-diff__slash" aria-hidden="true">/</i>
+              <span class="ui-diff__path"><span class="ui-diff__dir">src/hooks/</span><b>useFileTree.ts</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-chip ui-chip--accent">内联</span>
+              <span class="ui-chip ui-chip--plain">并排</span>
+              <span class="ui-diff__stat"><b class="is-add">+3</b><b class="is-del">−2</b></span>
+            </div>
+            <div class="ui-diff__hunk"><span>@@ -20,24 +20,26 @@</span> <em class="ui-diff__sig">export function useFileTree(</em></div>
+            <div class="ui-diff__lines">
+              <div class="ui-diff__ln"><i>20</i><i>20</i><span class="ui-diff__code"><span class="ui-diff__ind">  </span><span class="k">const</span> [rootLoading, setRootLoading] = <span class="f">useState</span>(<span class="k">false</span>)</span></div>
+              <div class="ui-diff__ln"><i>21</i><i>21</i><span class="ui-diff__code"><span class="ui-diff__ind">  </span><span class="k">const</span> rootRef = <span class="f">useRef</span>&lt;string | null&gt;(<span class="k">null</span>)</span></div>
+              <div class="ui-diff__ln"><i>22</i><i>22</i><span class="ui-diff__code"><span class="ui-diff__ind">  </span><span class="k">const</span> initTokenRef = <span class="f">useRef</span>(<span class="n">0</span>)</span></div>
+              <div class="ui-diff__ln"><i>23</i><i>23</i><span class="ui-diff__code"></span></div>
+              <div class="ui-diff__ln is-del"><i>24</i><i></i><span class="ui-diff__code"><span class="ui-diff__ind">  </span><span class="k">const</span> <span class="f">loadDir</span> = <span class="f">useCallback</span>(<span class="k">async</span> (dir: string) =&gt; {</span></div>
+              <div class="ui-diff__ln is-add"><i></i><i>24</i><span class="ui-diff__code"><span class="ui-diff__ind">  </span><span class="k">const</span> <span class="f">loadDir</span> = <span class="f">useCallback</span>(<span class="k">async</span> (dir: string, <mark class="ui-diff__w">showHidden = false</mark>) =&gt; {</span></div>
+              <div class="ui-diff__ln"><i>25</i><i>25</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="k">const</span> leazy = <span class="f">getLeazy</span>()</span></div>
+              <div class="ui-diff__ln"><i>26</i><i>26</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="k">if</span> (!leazy) <span class="k">return</span> <span class="k">null</span></span></div>
+              <div class="ui-diff__ln is-del"><i>27</i><i></i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="k">const</span> res = <span class="k">await</span> leazy.fs.<span class="f">listDir</span>({ path: dir })</span></div>
+              <div class="ui-diff__ln is-add"><i></i><i>27</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="k">const</span> res = <span class="k">await</span> leazy.fs.<span class="f">listDir</span>({ path: dir, <mark class="ui-diff__w">showHidden</mark> })</span></div>
+              <div class="ui-diff__ln"><i>28</i><i>28</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="k">if</span> (!res.ok) {</span></div>
+              <div class="ui-diff__ln"><i>29</i><i>29</i><span class="ui-diff__code"><span class="ui-diff__ind">      </span><span class="f">setError</span>(res.error.message)</span></div>
+              <div class="ui-diff__ln"><i>30</i><i>30</i><span class="ui-diff__code"><span class="ui-diff__ind">      </span><span class="k">return</span> <span class="k">null</span></span></div>
+              <div class="ui-diff__ln"><i>31</i><i>31</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span>}</span></div>
+              <div class="ui-diff__ln"><i>32</i><i>32</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="f">setError</span>(<span class="k">null</span>)</span></div>
+              <div class="ui-diff__ln is-add"><i></i><i>33</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="k">if</span> (showHidden !== <span class="k">false</span>) <span class="f">setDirCache</span>(<span class="k">new</span> <span class="f">Map</span>())</span></div>
+              <div class="ui-diff__ln"><i>33</i><i>34</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="f">setDirCache</span>((prev) =&gt; {</span></div>
+              <div class="ui-diff__ln"><i>34</i><i>35</i><span class="ui-diff__code"><span class="ui-diff__ind">      </span><span class="k">const</span> next = <span class="k">new</span> <span class="f">Map</span>(prev)</span></div>
+              <div class="ui-diff__ln"><i>35</i><i>36</i><span class="ui-diff__code"><span class="ui-diff__ind">      </span>next.<span class="f">set</span>(dir, res.data)</span></div>
+              <div class="ui-diff__ln"><i>36</i><i>37</i><span class="ui-diff__code"><span class="ui-diff__ind">      </span><span class="k">return</span> next</span></div>
+              <div class="ui-diff__ln"><i>37</i><i>38</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span>})</span></div>
+              <div class="ui-diff__ln"><i>38</i><i>39</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="k">return</span> res.data</span></div>
+              <div class="ui-diff__ln"><i>39</i><i>40</i><span class="ui-diff__code"><span class="ui-diff__ind">  </span>}, [])</span></div>
+              <div class="ui-diff__ln"><i>40</i><i>41</i><span class="ui-diff__code"></span></div>
+              <div class="ui-diff__ln"><i>41</i><i>42</i><span class="ui-diff__code"><span class="ui-diff__ind">  </span><span class="k">const</span> toggleDir = <span class="f">useCallback</span>(</span></div>
+              <div class="ui-diff__ln"><i>42</i><i>43</i><span class="ui-diff__code"><span class="ui-diff__ind">    </span><span class="k">async</span> (dir: string) =&gt; {</span></div>
+              <div class="ui-diff__ln"><i>43</i><i>44</i><span class="ui-diff__code"><span class="ui-diff__ind">      </span><span class="f">setExpandedDirs</span>((prev) =&gt; {</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="features-h">文件管理的活，编辑器也能干。 <span class="muted">搜索、比较、预览、终端，都在一个窗口里。</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open card--wide span-8">
+            <h3>在整个工作区里搜索内容</h3>
+            <p>递归扫描每个文件，支持正则、大小写和 glob 过滤。第二次搜索直接读内存索引，改过的文件会自动重建。</p>
+            <div class="panel"><div class="stage stage--fade-b"><div class="at-rise fit to-edge" style="--fit-max:460px;--ax:40px;--ay:40px" data-ui-loop>
+              <div class="ui ui-panel ui-search" data-ui="search">
+                <div class="ui-search__field"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-search__q"><span data-search-q>revealDir</span><i class="ui-search__caret"></i></span><kbd class="ui-search__kbd">Ctrl F</kbd></div>
+                <div class="ui-search__group">工作区</div>
+                <ul class="ui-search__list" data-search-list>
+                  <li class="ui-search__row is-sel"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t">const <b>revealDir</b> = useCallback(</span><span class="ui-search__m">useFileTree.ts</span></li>
+                  <li class="ui-search__row"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t">await <b>revealDir</b>(item.path)</span><span class="ui-search__m">AppShell.tsx</span></li>
+                  <li class="ui-search__row"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t"><b>revealDir</b>,</span><span class="ui-search__m">useFileTree.ts</span></li>
+                </ul>
+                <div class="ui-search__foot"><span><kbd>↑</kbd><kbd>↓</kbd> 移动</span><span><kbd>Enter</kbd> 打开</span></div>
+              </div>
+            </div></div></div>
+          </article>
+          <article class="card card--row card--open card--small card--editor span-4">
+            <h3>IDE 里写代码，用 Monaco</h3>
+            <p>多标签、语法高亮、未保存标记和 Ctrl+S。跳转定义、查找引用和命令面板都在。</p>
+            <div class="panel"><div class="stage stage--fade-b"><div class="at-corner" style="--ax:24px;--ay:28px">
+              <div class="ui ui-panel ui-code">
+                <div class="ui-code__tabs">
+                  <span class="ui-code__tab is-on"><i class="ui-code__lang">TS</i>useFileTree.ts</span>
+                  <span class="ui-code__tab"><i class="ui-code__lang">TSX</i>AppShell.tsx</span>
+                  <span class="ui-spacer"></span>
+                  <span class="ui-chip ui-chip--plain ui-code__chip">已保存</span>
+                </div>
+                <pre class="ui-code__pre"><code><span class="ui-code__ln" data-n="23"><span class="k">const</span> loadDir = <span class="f">useCallback</span>(</span>
+<span class="ui-code__ln" data-n="24">  <span class="k">async</span> (dir: string) =&gt; {</span>
+<span class="ui-code__ln" data-n="25">    <span class="k">const</span> leazy = <span class="f">getLeazy</span>()</span>
+<span class="ui-code__ln" data-n="26">    <span class="k">if</span> (!leazy) <span class="k">return</span> <span class="k">null</span></span>
+<span class="ui-code__ln is-mark" data-n="27">    <span class="k">const</span> res = <span class="k">await</span> leazy.fs.<span class="f">listDir</span>({</span>
+<span class="ui-code__ln" data-n="28">      path: dir,</span>
+<span class="ui-code__ln" data-n="29">    })</span>
+<span class="ui-code__ln" data-n="30">    <span class="k">if</span> (!res.ok) {</span>
+<span class="ui-code__ln" data-n="31">      <span class="f">setError</span>(res.error.message)</span>
+<span class="ui-code__ln" data-n="32">      <span class="k">return</span> <span class="k">null</span></span>
+<span class="ui-code__ln" data-n="33">    }</span>
+<span class="ui-code__ln" data-n="34">    <span class="f">setError</span>(<span class="k">null</span>)</span>
+<span class="ui-code__ln" data-n="35">    <span class="f">setDirCache</span>((prev) =&gt; {</span></code></pre>
+              </div>
+            </div></div></div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open card--small card--doc span-4">
+          <h3>IDE 里预览 Markdown、图片和 PDF</h3>
+          <p>源码、预览或并排查看 Markdown；图片能缩放拖动，PDF 内嵌显示。</p>
+          <div class="panel"><div class="stage stage--fade-br"><div class="at-rise" style="--ax:32px;--ay:40px">
+            <div class="ui ui-doc">
+              <article class="ui-doc__page">
+                <div class="ui-doc__label">README.md · 预览</div>
+                <div class="ui-doc__title">Leazy IDE</div>
+                <div class="ui-doc__text">本地优先的桌面 IDE 与文件管理器。打开一个文件夹，左边是文件树，右边是编辑器。</div>
+                <div class="ui-doc__text">本地运行，离线可用；文件始终以磁盘真实状态为准，不把内容写进数据库。</div>
+                <div class="ui-doc__text">Markdown 支持源码、预览和并排三种视图；图片能缩放拖动。</div>
+              </article>
+            </div>
+          </div></div></div>
+        </article>
+        <article class="card card--row card--open card--small card--term span-4">
+          <h3>在内置终端里跑命令</h3>
+          <p>xterm.js 渲染，和系统 shell 实时连接，Ctrl+` 收起或展开。</p>
+          <div class="panel"><div class="stage"><div class="at-rise fit" style="--fit-max:440px;--ax:32px;--ay:32px">
+            <div class="ui ui-panel ui-term">
+              <div class="ui-term__head">
+                <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="ui-term__title">Leazy IDE</span>
+                <span class="ui-meta">pwsh</span>
+                <span class="ui-spacer"></span>
+                <span class="ui-chip ui-chip--plain ui-term__branch"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="3.5" r="1.5"/><circle cx="5" cy="12.5" r="1.5"/><circle cx="11" cy="5.5" r="1.5"/><path d="M5 5v6M11 7c0 2.6-6 1.8-6 4"/></svg>main</span>
+              </div>
+              <div class="ui-term__screen">
+                <div class="ui-term__track">
+                  <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/Leazy_IDE</span><span class="ui-term__sig">$</span><span class="ui-term__typed">npm run test:run</span></div>
+                  <div class="ui-term__ln ui-term__meter"><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count">5 of 5 files</span></div>
+                  <div class="ui-term__ln ui-term__log"><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">test/shared/symbol-search.test.ts</span><span class="ui-term__n">18 tests</span><span class="ui-term__t">412ms</span></div>
+                  <div class="ui-term__ln ui-term__log"><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">test/lib/markdown.test.ts</span><span class="ui-term__n">14 tests</span><span class="ui-term__t">331ms</span></div>
+                  <div class="ui-term__ln ui-term__log"><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">test/shared/git-parse.test.ts</span><span class="ui-term__n">12 tests</span><span class="ui-term__t">268ms</span></div>
+                  <div class="ui-term__ln ui-term__log"><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">test/lib/flowchart-types.test.ts</span><span class="ui-term__n">7 tests</span><span class="ui-term__t">122ms</span></div>
+                  <div class="ui-term__ln ui-term__log"><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">test/lib/monaco-snippets.test.ts</span><span class="ui-term__n">5 tests</span><span class="ui-term__t">96ms</span></div>
+                  <div class="ui-term__ln ui-term__gap" aria-hidden="true"></div>
+                  <div class="ui-term__ln ui-term__sum"><span class="ui-term__key">Test files</span><span class="ui-term__val">5 passed</span><span class="ui-term__dim">(5)</span></div>
+                  <div class="ui-term__ln ui-term__sum"><span class="ui-term__key">Tests</span><span class="ui-term__val">56 passed</span><span class="ui-term__dim">(56)</span></div>
+                  <div class="ui-term__ln ui-term__done"><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Done</b><span class="ui-term__dim">in 1.24s</span></div>
+                  <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/Leazy_IDE</span><span class="ui-term__sig">$</span><i class="ui-term__caret" aria-hidden="true"></i></div>
+                </div>
+              </div>
+            </div>
+          </div></div></div>
+        </article>
+        <article class="card card--row card--open card--small card--appearance span-4">
+          <h3>换成你习惯的外观</h3>
+          <p>11 套主题，强调色和文件图标样式都能改，设置保存在本机。</p>
+          <div class="panel"><div class="stage stage--fade-b"><div class="at-right to-edge" style="--ax:24px;--ay:40px">
+            <div class="ui ui-panel ui-toggles">
+              <div class="ui-head">
+                <svg class="ui-icon ui-toggles__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13 4v3.6c0 3-2.1 5.4-5 6.6-2.9-1.2-5-3.6-5-6.6V4z"/><path d="m5.8 8 1.6 1.6 3-3.2"/></svg>
+                <div class="ui-title">外观</div>
+                <span class="ui-spacer"></span>
+                <div class="ui-meta">3 项已开启</div>
+              </div>
+              <ul class="ui-toggles__list">
+                <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">自动换行</span><span class="ui-tg__sub">长行在窗口里折行</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="自动换行"><i></i></button></li>
+                <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">小地图</span><span class="ui-tg__sub">右侧的代码缩略图</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="小地图"><i></i></button></li>
+                <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">彩色文件图标</span><span class="ui-tg__sub">按扩展名着色</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="彩色文件图标"><i></i></button></li>
+                <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">显示隐藏文件</span><span class="ui-tg__sub">以点开头的文件</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="显示隐藏文件"><i></i></button></li>
+              </ul>
+            </div>
+          </div></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="files" data-moment="line-carries-colour" data-moment-opts='{"from": "base"}' aria-labelledby="files-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="files-h">IDE 里的常见文件，直接打开。 <span class="muted">代码、Markdown、图片、PDF、音视频和 Office 文档。</span></h2>
+        <p>图片能缩放拖动，PDF 内嵌显示，音视频直接播放；Office 文档交给系统程序打开。</p>
+      </div>
+      <div class="grid">
+        <div class="span-5 stack-5">
+          <p class="t-body"><b>代码</b> · Monaco 高亮、折叠和跳转</p>
+          <p class="t-body"><b>图片</b> · 缩放和拖拽</p>
+          <p class="t-body"><b>PDF</b> · 内嵌查看</p>
+        </div>
+        <div class="frame frame--split span-6 start-7">
+          <div class="stage stage--fade-br">
+            <div class="at-corner wide to-edge" style="--ax:56px;--ay:56px;--w:680px">
+              <div class="ui ui-files">
+                <div class="ui-files__status"><span class="ui-dot"></span><span>按扩展名显示图标</span></div>
+                <ul class="ui-files__grid">
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-file__name">useFileTree.ts</span><span class="ui-file__kind">TypeScript</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-file__name">AppShell.tsx</span><span class="ui-file__kind">TSX</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="md" src="assets/icons/md.svg" alt=""></span><span class="ui-file__name">README.md</span><span class="ui-file__kind">Markdown</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="json" src="assets/icons/json.svg" alt=""></span><span class="ui-file__name">package.json</span><span class="ui-file__kind">JSON</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img src="assets/icons/image.svg" alt=""></span><span class="ui-file__name">screenshot.png</span><span class="ui-file__kind">图片</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="pdf" src="assets/icons/pdf.svg" alt=""></span><span class="ui-file__name">manual.pdf</span><span class="ui-file__kind">PDF</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img src="assets/icons/video.svg" alt=""></span><span class="ui-file__name">demo.mp4</span><span class="ui-file__kind">视频</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="xlsx" src="assets/icons/xlsx.svg" alt=""></span><span class="ui-file__name">report.xlsx</span><span class="ui-file__kind">Excel</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="docx" src="assets/icons/docx.svg" alt=""></span><span class="ui-file__name">notes.docx</span><span class="ui-file__kind">Word</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="py" src="assets/icons/py.svg" alt=""></span><span class="ui-file__name">parse.py</span><span class="ui-file__kind">Python</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="txt" src="assets/icons/txt.svg" alt=""></span><span class="ui-file__name">notes.txt</span><span class="ui-file__kind">文本</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img src="assets/icons/image.svg" alt=""></span><span class="ui-file__name">logo.svg</span><span class="ui-file__kind">SVG</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="ts" src="assets/icons/ts.svg" alt=""></span><span class="ui-file__name">api.ts</span><span class="ui-file__kind">TypeScript</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="json" src="assets/icons/json.svg" alt=""></span><span class="ui-file__name">config.json</span><span class="ui-file__kind">JSON</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="py" src="assets/icons/py.svg" alt=""></span><span class="ui-file__name">worker.py</span><span class="ui-file__kind">Python</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="md" src="assets/icons/md.svg" alt=""></span><span class="ui-file__name">CHANGELOG.md</span><span class="ui-file__kind">Markdown</span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap"><div class="grid">
+      <div class="span-5 stack-4">
+        <h2 id="faq-h">常见问题</h2>
+        <p class="t-lead muted">安装、文件和隐私。</p>
+        <a class="link" href="https://github.com/laezy-coder/Leazy-IDE/issues" target="_blank" rel="noopener">在 GitHub 上提问</a>
+        <div class="faq__mark" aria-hidden="true"><img src="favicon.svg" alt=""></div>
+      </div>
+      <div class="faq span-6 start-7">
+        <div class="faq__item"><h3>支持哪些系统？</h3><p>面向 Windows 10/11（x64）。安装后打开一个文件夹就能用。</p></div>
+        <div class="faq__item"><h3>要联网吗？</h3><p>不用。文件读写都在本机完成，默认离线可用；配置模型接口时才需要网络。</p></div>
+        <div class="faq__item"><h3>支持哪些文件？</h3><p>代码、Markdown、图片、PDF、音视频和 Office 文档。Office 文档用系统默认程序打开。</p></div>
+        <div class="faq__item"><h3>需要配置吗？</h3><p>不需要。主题、字体和偏好保存在本机 SQLite；模型 API Key 用系统安全存储加密。</p></div>
+        <div class="faq__item"><h3>可以只打开一个文件吗？</h3><p>可以。临时文件模式不挂载工作区，适合快速查看和修改单个文件。</p></div>
+        <div class="faq__item"><h3>从哪里下载和更新？</h3><p>安装包还在准备中，发布后会在这里公布下载地址。新版本覆盖安装即可，不需要先卸载旧版本。</p></div>
+      </div>
+    </div></div>
+  </section>
+</main>
+
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">文件和代码，一个窗口</h2>
+        <p class="t-small muted">Windows 10/11 · 安装包即将提供</p>
+      </div>
+      <button class="btn btn--primary btn--xl btn--wide" type="button" data-download>下载 Windows 版<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top">Leazy IDE</a>
+          <p class="footer__lede">本地优先的 IDE 与文件管理器。</p>
+        </div>
+        <div class="span-2 footer__col"><h3>页面</h3><ul><li><a href="#workspace">工作区</a></li><li><a href="#features">功能</a></li><li><a href="#files">文件</a></li><li><a href="#faq">问答</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>下载</h3><ul><li><button class="linkbtn" type="button" data-download>Windows 版</button></li><li><span class="muted">版本说明即将提供</span></li></ul></div>
+        <div class="span-2 footer__col"><h3>项目</h3><ul><li><a href="https://github.com/laezy-coder/Leazy-IDE" target="_blank" rel="noopener">GitHub</a></li><li><a href="https://github.com/laezy-coder/Leazy-IDE/issues" target="_blank" rel="noopener">问题反馈</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>更多</h3><ul><li><a href="#faq">系统要求</a></li><li><a href="#files">文件格式</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Leazy IDE</span>
+        <span><a href="https://github.com/laezy-coder/Leazy-IDE" target="_blank" rel="noopener">GitHub</a></span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<div class="dl-toast" id="dl-toast" role="status" aria-live="polite" hidden>安装包即将提供，发布后会在这里公布下载地址。</div>
+<script>
+(() => {
+  const toast = document.getElementById('dl-toast');
+  let t;
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-download]')) return;
+    e.preventDefault();
+    toast.hidden = false;
+    clearTimeout(t);
+    t = setTimeout(() => { toast.hidden = true; }, 3200);
+  });
+})();
+</script>
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+</body>
+</html>
