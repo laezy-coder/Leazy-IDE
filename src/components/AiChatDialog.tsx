@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { ApiKeyStatus, ApiProvider } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
 import { Icon } from './Icon'
@@ -35,6 +35,15 @@ const SUGGESTIONS = [
   '如何排查内存泄漏？',
 ]
 
+const AI_DRAWER_MIN_WIDTH = 320
+const AI_DRAWER_MAX_WIDTH = 720
+const AI_DRAWER_DEFAULT_WIDTH = 440
+
+function clampDrawerWidth(width: number): number {
+  if (!Number.isFinite(width)) return AI_DRAWER_DEFAULT_WIDTH
+  return Math.min(Math.max(Math.round(width), AI_DRAWER_MIN_WIDTH), AI_DRAWER_MAX_WIDTH)
+}
+
 function makeId(): string {
   return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
@@ -52,6 +61,8 @@ export function AiChatDialog({ open, onClose, onConfigure }: AiChatDialogProps) 
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<ApiKeyStatus | null>(null)
   const [statusLoading, setStatusLoading] = useState(false)
+  const [width, setWidth] = useState(AI_DRAWER_DEFAULT_WIDTH)
+  const [resizing, setResizing] = useState(false)
 
   const refreshStatus = useCallback(() => {
     const leazy = getLeazy()
@@ -72,6 +83,69 @@ export function AiChatDialog({ open, onClose, onConfigure }: AiChatDialogProps) 
   useEffect(() => {
     if (open) refreshStatus()
   }, [open, refreshStatus])
+
+  useEffect(() => {
+    const leazy = getLeazy()
+    if (!leazy) return
+    void leazy.settings.all().then((res) => {
+      if (!res.ok) return
+      const saved = Number(res.data['ui.aiDrawerWidth'])
+      if (Number.isFinite(saved) && saved > 0) setWidth(clampDrawerWidth(saved))
+    })
+  }, [])
+
+  const persistWidth = useCallback((value: number) => {
+    const leazy = getLeazy()
+    if (leazy) void leazy.settings.set({ key: 'ui.aiDrawerWidth', value: String(value) })
+  }, [])
+
+  const startResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return
+      event.preventDefault()
+      const startX = event.clientX
+      const startWidth = width
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId)
+      } catch {
+        // 指针捕获不可用时仍由窗口监听完成拖拽
+      }
+      setResizing(true)
+      document.body.classList.add('resizing-x')
+      const move = (ev: PointerEvent) => {
+        setWidth(clampDrawerWidth(startWidth + startX - ev.clientX))
+      }
+      const end = (ev: PointerEvent) => {
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', end)
+        window.removeEventListener('pointercancel', end)
+        document.body.classList.remove('resizing-x')
+        setResizing(false)
+        const final = clampDrawerWidth(startWidth + startX - ev.clientX)
+        setWidth(final)
+        persistWidth(final)
+      }
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', end)
+      window.addEventListener('pointercancel', end)
+    },
+    [persistWidth, width],
+  )
+
+  const handleResizeKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    // 抽屉贴右侧：向左拖/按左键是变宽
+    const step = (event.key === 'ArrowLeft' ? 16 : -16) * (event.shiftKey ? 4 : 1)
+    const next = clampDrawerWidth(width + step)
+    setWidth(next)
+    persistWidth(next)
+  }
+
+  const resetWidth = useCallback(() => {
+    setWidth(AI_DRAWER_DEFAULT_WIDTH)
+    persistWidth(AI_DRAWER_DEFAULT_WIDTH)
+  }, [persistWidth])
 
   useEffect(() => {
     const leazy = getLeazy()
@@ -251,8 +325,29 @@ export function AiChatDialog({ open, onClose, onConfigure }: AiChatDialogProps) 
       ref={dialogRef}
       role="dialog"
       aria-label="Laezy AI 助手"
-      className="animate-drawer fixed bottom-7 right-0 top-11 z-40 flex w-[min(440px,92vw)] flex-col overflow-hidden border-l border-line bg-bg-panel shadow-2xl"
+      style={{ width }}
+      className="animate-drawer fixed bottom-7 right-0 top-11 z-40 flex max-w-[92vw] flex-col overflow-hidden border-l border-line bg-bg-panel shadow-2xl"
     >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调整 AI 抽屉宽度"
+        aria-valuenow={width}
+        aria-valuemin={AI_DRAWER_MIN_WIDTH}
+        aria-valuemax={AI_DRAWER_MAX_WIDTH}
+        tabIndex={0}
+        title="拖拽调整宽度，双击重置"
+        onPointerDown={startResize}
+        onKeyDown={handleResizeKey}
+        onDoubleClick={resetWidth}
+        className="group absolute inset-y-0 left-0 z-10 w-[6px] cursor-col-resize touch-none select-none"
+      >
+        <span
+          className={`absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors duration-100 ${
+            resizing ? 'bg-accent' : 'bg-transparent group-hover:bg-accent'
+          }`}
+        />
+      </div>
         <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line-subtle px-4">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent">
             <Icon name="sparkles" size={15} />
