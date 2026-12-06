@@ -953,7 +953,11 @@ const activeTab = editor.activeTab
                     : 'hidden'
                 }
               >
-                <TerminalPanel workspacePath={workspace?.path ?? null} themePreset={themePreset} />
+                <TerminalPanel
+                  workspacePath={workspace?.path ?? null}
+                  themePreset={themePreset}
+                  active={bottomPanel.tab === 'terminal'}
+                />
               </div>
             }
             {bottomPanel.tab === 'debug' && <DebugPanel />}

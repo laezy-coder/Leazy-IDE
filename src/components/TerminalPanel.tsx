@@ -11,9 +11,14 @@ import { Icon } from './Icon'
 interface TerminalPanelProps {
   workspacePath: string | null
   themePreset?: ThemePresetId
+  active?: boolean
 }
 
-export function TerminalPanel({ workspacePath, themePreset = 'warm-dark' }: TerminalPanelProps) {
+export function TerminalPanel({
+  workspacePath,
+  themePreset = 'warm-dark',
+  active = true,
+}: TerminalPanelProps) {
   const terminalTheme = getThemePreset(themePreset).terminal
   const terminalThemeRef = useRef(terminalTheme)
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -92,7 +97,13 @@ export function TerminalPanel({ workspacePath, themePreset = 'warm-dark' }: Term
       termRef.current = null
       fitRef.current = null
     }
-  }, [])
+  }, [workspacePath])
+
+  useEffect(() => {
+    if (!active) return
+    const frame = window.requestAnimationFrame(() => termRef.current?.focus())
+    return () => window.cancelAnimationFrame(frame)
+  }, [active])
 
   useEffect(() => {
     terminalThemeRef.current = terminalTheme
@@ -153,7 +164,11 @@ export function TerminalPanel({ workspacePath, themePreset = 'warm-dark' }: Term
       {!workspacePath ? (
         <p className="px-3 py-3 text-[11px] text-fg-muted">请先打开工作区</p>
       ) : (
-        <div ref={containerRef} className="min-h-0 flex-1 overflow-hidden p-1" />
+        <div
+          ref={containerRef}
+          onMouseDown={() => termRef.current?.focus()}
+          className="min-h-0 flex-1 overflow-hidden p-1"
+        />
       )}
     </div>
   )

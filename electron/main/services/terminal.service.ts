@@ -76,7 +76,12 @@ export function writeTerminal(input: { sessionId: string; data: string }): IpcRe
   const session = sessions.get(input.sessionId)
   if (!session) return fail('E_NOT_FOUND', '终端会话不存在或已结束')
   try {
-    session.proc.stdin.write(input.data)
+    // xterm 的回车是裸 \r；管道启动的 cmd/bash 需要完整换行才能执行。
+    const data =
+      process.platform === 'win32'
+        ? input.data.replace(/\r(?!\n)/g, '\r\n')
+        : input.data.replace(/\r\n?/g, '\n')
+    session.proc.stdin.write(data)
     return ok(undefined)
   } catch (err) {
     return fail('E_INTERNAL', err instanceof Error ? err.message : String(err))

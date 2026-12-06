@@ -48,7 +48,7 @@ export function BottomPanel({
     const onMove = (e: PointerEvent) => {
       const drag = dragRef.current
       if (!drag) return
-      onResize(clampHeight(drag.startHeight + (e.clientY - drag.startY)))
+      onResize(clampHeight(drag.startHeight - (e.clientY - drag.startY)))
     }
     const onUp = () => {
       dragRef.current = null
@@ -74,10 +74,21 @@ export function BottomPanel({
 
   return (
     <div
-      className="flex shrink-0 flex-col border-t border-line-subtle bg-bg-panel"
+      className="flex shrink-0 flex-col bg-bg-panel"
       style={collapsed ? undefined : { height: `${height}px`, maxHeight: '60vh' }}
     >
-      <div className="flex h-10 shrink-0 items-center gap-1 px-2.5">
+      {!collapsed && (
+        <div
+          className="h-1.5 shrink-0 cursor-row-resize border-t border-line-subtle transition-colors hover:bg-accent-soft"
+          onPointerDown={handleResizeStart}
+          title="拖拽调整高度"
+        />
+      )}
+      <div
+        className={`flex h-10 shrink-0 items-center gap-1 px-2.5 ${
+          collapsed ? 'border-t border-line-subtle' : ''
+        }`}
+      >
         {BOTTOM_PANEL_TABS.map((tab) => {
           const active = activeTab === tab.id
           return (
@@ -110,14 +121,7 @@ export function BottomPanel({
         </button>
       </div>
       {!collapsed && (
-        <>
-          <div
-            className="h-1 shrink-0 cursor-row-resize bg-transparent transition-colors hover:bg-accent-soft"
-            onPointerDown={handleResizeStart}
-            title="拖拽调整高度"
-          />
-          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
-        </>
+        <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
       )}
     </div>
   )
