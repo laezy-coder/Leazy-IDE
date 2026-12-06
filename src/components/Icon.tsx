@@ -8,7 +8,7 @@ export type IconName =
   | 'file-markdown' | 'file-image' | 'file-text' | 'file-config' | 'file-database'
   | 'edit' | 'trash' | 'check' | 'ellipsis'
   | 'window-minimize' | 'window-maximize' | 'window-restore'
-  | 'popout' | 'history' | 'git' | 'terminal' | 'debug' | 'problems'
+  | 'popout' | 'merge' | 'history' | 'git' | 'terminal' | 'debug' | 'problems'
 
 const PATHS: Record<IconName, string> = {
   folder: 'M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z',
@@ -47,6 +47,7 @@ const PATHS: Record<IconName, string> = {
   'window-maximize': 'M5 5h14v14H5z',
   'window-restore': 'M8 8h12v12H8z M4 4h12 M4 4v12',
   popout: 'M14 3h7v7 M21 3l-8 8 M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6',
+  merge: 'M3 4h18v16H3z M7 12h10 M13 8l4 4-4 4',
   history: 'M3 12a9 9 0 1 0 9-9 M3 3v6h6 M12 7v5l3 2',
   git: 'M6 3v12 M6 15a3 3 0 1 0 0 6 3 3 0 1 0 0-6 M18 9a3 3 0 1 0 0-6 3 3 0 1 0 0 6 M18 9a9 9 0 0 1-9 9',
   terminal: 'M4 17l6-6-6-6 M12 19h8',
@@ -101,4 +102,43 @@ export function getFileIcon(name: string): IconName {
     bmp: 'file-image', ico: 'file-image', webp: 'file-image', avif: 'file-image',
   }
   return map[ext] ?? 'file'
+}
+
+export type FileIconKind =
+  | 'code' | 'json' | 'css' | 'html' | 'markdown'
+  | 'image' | 'text' | 'config' | 'database' | 'file'
+
+const KIND_BY_ICON: Record<string, FileIconKind> = {
+  'file-code': 'code',
+  'file-json': 'json',
+  'file-css': 'css',
+  'file-html': 'html',
+  'file-markdown': 'markdown',
+  'file-image': 'image',
+  'file-text': 'text',
+  'file-config': 'config',
+  'file-database': 'database',
+}
+
+export function getFileIconInfo(name: string): { icon: IconName; kind: FileIconKind } {
+  const icon = getFileIcon(name)
+  return { icon, kind: KIND_BY_ICON[icon] ?? 'file' }
+}
+
+/** 文件类型图标：图标主题为「彩色」时按文件类别着色。 */
+export function FileIcon({
+  name,
+  size = 14,
+  className,
+}: {
+  name: string
+  size?: number
+  className?: string
+}) {
+  const { icon, kind } = getFileIconInfo(name)
+  return (
+    <span className={`file-icon file-icon-${kind} inline-flex shrink-0 items-center justify-center ${className ?? ''}`}>
+      <Icon name={icon} size={size} />
+    </span>
+  )
 }

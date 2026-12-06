@@ -138,7 +138,7 @@ export function EditorTabs({
                 e.stopPropagation()
                 onClose(tab.id)
               }}
-              className={`ml-0.5 flex h-5 w-5 items-center justify-center rounded text-fg-subtle transition-all duration-100 hover:bg-bg-active hover:text-fg ${
+              className={`ml-0.5 flex h-5 w-5 items-center justify-center rounded text-fg-subtle transition-colors duration-[var(--dur-1)] hover:bg-bg-active hover:text-fg ${
                 isActive ? 'opacity-70' : 'opacity-0 group-hover:opacity-70'
               }`}
             >

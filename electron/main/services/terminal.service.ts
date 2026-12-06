@@ -9,6 +9,8 @@ interface TerminalSession {
   id: string
   proc: ChildProcessWithoutNullStreams
   cwd: string
+  /** 拥有该终端的窗口，窗口关闭时一并结束，避免遗留 shell 进程。 */
+  ownerWebContentsId: number
 }
 
 const sessions = new Map<string, TerminalSession>()
@@ -52,7 +54,8 @@ export function createTerminal(
     })
 
     const id = `term-${nextSeq++}`
-    sessions.set(id, { id, proc, cwd: input.cwd })
+    const ownerWebContentsId = getWindow()?.webContents.id ?? -1
+    sessions.set(id, { id, proc, cwd: input.cwd, ownerWebContentsId })
 
     const send = (data: string) =>
       sendToWindow(getWindow, EV.terminalData, { sessionId: id, data })
@@ -101,4 +104,13 @@ export function disposeTerminal(input: { sessionId: string }): IpcResult<void> {
 export function disposeAllTerminals(): void {
   for (const session of sessions.values()) session.proc.kill()
   sessions.clear()
+}
+
+/** 窗口关闭时结束它创建的终端会话。 */
+export function disposeTerminalsFor(webContentsId: number): void {
+  for (const [id, session] of sessions) {
+    if (session.ownerWebContentsId !== webContentsId) continue
+    session.proc.kill()
+    sessions.delete(id)
+  }
 }

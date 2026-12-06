@@ -76,7 +76,7 @@ export function WorkflowSidebar({
             <button
               type="button"
               onClick={() => onSelect(item)}
-              className={`flex w-full flex-col gap-1 rounded-md px-2 py-1.5 text-left transition-colors duration-150 ${
+              className={`flex w-full flex-col gap-1 rounded-md px-2 py-1.5 text-left transition-colors duration-[var(--dur-1)] ${
                 active
                   ? 'bg-accent-soft text-fg'
                   : 'text-fg-muted hover:bg-bg-hover hover:text-fg'

@@ -10,6 +10,7 @@ import { MarkdownPreview } from './MarkdownPreview'
 import { PdfPreview } from './PdfPreview'
 import { MediaPreview } from './MediaPreview'
 import { OfficePreview } from './OfficePreview'
+import { EditorSkeleton } from './Skeleton'
 
 const VIEW_KEY = (path: string) => `leazy:view:${path}`
 
@@ -115,11 +116,7 @@ export function EditorPane({
   }
 
   if (tab.loading) {
-    return (
-      <div className="flex h-full items-center justify-center text-sm text-fg-muted">
-        <p>加载中…</p>
-      </div>
-    )
+    return <EditorSkeleton />
   }
 
   if (tab.previewType === 'image') {

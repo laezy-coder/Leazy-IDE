@@ -31,7 +31,7 @@ export function FlowNodePalette({ onAdd }: FlowNodePaletteProps) {
                 }}
                 onClick={() => onAdd(type)}
                 title="点击添加，或拖拽到画布"
-                className="flex w-full cursor-grab items-center gap-2 rounded-md border border-line-subtle bg-bg-base px-2 py-1.5 text-[11px] text-fg-muted transition duration-150 ease-out hover:border-line hover:bg-bg-hover hover:text-fg active:cursor-grabbing"
+                className="flex w-full cursor-grab items-center gap-2 rounded-md border border-line-subtle bg-bg-base px-2 py-1.5 text-[11px] text-fg-muted transition duration-[var(--dur-1)] ease-out hover:border-line hover:bg-bg-hover hover:text-fg active:cursor-grabbing"
               >
                 <span
                   className="h-3 w-3 shrink-0 rounded-[3px]"

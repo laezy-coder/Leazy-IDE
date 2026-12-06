@@ -28,6 +28,7 @@ type PrismaLike = {
 
 let prisma: PrismaLike | null = null
 let degraded = false
+let initPromise: Promise<void> | null = null
 const memory = new Map<string, string>()
 
 /** 幂等建表语句，与 prisma/schema.prisma 对齐。 */
@@ -86,7 +87,17 @@ const SCHEMA_SQL: string[] = [
   `CREATE INDEX IF NOT EXISTS "EditorSession_workspaceId_idx" ON "EditorSession"("workspaceId");`,
 ]
 
-export async function initPersistence(): Promise<void> {
+export function initPersistence(): Promise<void> {
+  if (!initPromise) initPromise = doInitPersistence()
+  return initPromise
+}
+
+/** 等待 Prisma 初始化完成，避免启动早期读到空的内存降级存储。 */
+async function ensureReady(): Promise<void> {
+  await (initPromise ?? initPersistence())
+}
+
+async function doInitPersistence(): Promise<void> {
   try {
     const dbPath = join(app.getPath('userData'), 'leazy.db')
     // 动态 require：即使 @prisma/client 未生成，也不会导致模块加载崩溃
@@ -110,6 +121,7 @@ export function isDegraded(): boolean {
 }
 
 export async function getSetting(key: string): Promise<IpcResult<string | null>> {
+  await ensureReady()
   if (!prisma) return ok(memory.get(key) ?? null)
   try {
     const row = await prisma.setting.findUnique({ where: { key } })
@@ -120,6 +132,7 @@ export async function getSetting(key: string): Promise<IpcResult<string | null>>
 }
 
 export async function setSetting(key: string, value: string): Promise<IpcResult<void>> {
+  await ensureReady()
   if (!prisma) {
     memory.set(key, value)
     return ok(undefined)
@@ -133,6 +146,7 @@ export async function setSetting(key: string, value: string): Promise<IpcResult<
 }
 
 export async function allSettings(): Promise<IpcResult<Record<string, string>>> {
+  await ensureReady()
   if (!prisma) return ok(Object.fromEntries(memory))
   try {
     const rows = await prisma.setting.findMany()
@@ -144,6 +158,7 @@ export async function allSettings(): Promise<IpcResult<Record<string, string>>> 
 /* ---------- 工作区历史 ---------- */
 
 export async function recordWorkspaceOpen(name: string, path: string): Promise<IpcResult<string>> {
+  await ensureReady()
   if (!prisma) return ok(`${name}:${path}`)
   try {
     const id = `${path}`.replace(/[/\\]/g, '_')
@@ -158,6 +173,7 @@ export async function recordWorkspaceOpen(name: string, path: string): Promise<I
 }
 
 export async function listRecentWorkspaces(limit = 20): Promise<IpcResult<WorkspaceHistoryItem[]>> {
+  await ensureReady()
   if (!prisma) return ok([])
   try {
     const rows = await prisma.$queryRaw<{ id: string; name: string; path: string; lastOpenedAt: string }>`
@@ -174,6 +190,7 @@ export async function listRecentWorkspaces(limit = 20): Promise<IpcResult<Worksp
 }
 
 export async function removeWorkspaceHistory(id: string): Promise<IpcResult<void>> {
+  await ensureReady()
   if (!prisma) return ok(undefined)
   try {
     await prisma.$executeRaw`DELETE FROM "Workspace" WHERE "id" = ${id};`
@@ -186,6 +203,7 @@ export async function removeWorkspaceHistory(id: string): Promise<IpcResult<void
 /* ---------- 文件历史 ---------- */
 
 export async function addRecentFile(path: string, workspaceId?: string): Promise<IpcResult<void>> {
+  await ensureReady()
   if (!prisma) return ok(undefined)
   try {
     const id = `${workspaceId ?? 'global'}:${path}`.replace(/[/\\]/g, '_')
@@ -200,6 +218,7 @@ export async function addRecentFile(path: string, workspaceId?: string): Promise
 }
 
 export async function listRecentFiles(limit = 50): Promise<IpcResult<FileHistoryItem[]>> {
+  await ensureReady()
   if (!prisma) return ok([])
   try {
     const rows = await prisma.$queryRaw<{ id: string; path: string; workspaceId: string | null; openedAt: string }>`
@@ -216,6 +235,7 @@ export async function listRecentFiles(limit = 50): Promise<IpcResult<FileHistory
 }
 
 export async function removeFileHistory(id: string): Promise<IpcResult<void>> {
+  await ensureReady()
   if (!prisma) return ok(undefined)
   try {
     await prisma.$executeRaw`DELETE FROM "RecentFile" WHERE "id" = ${id};`

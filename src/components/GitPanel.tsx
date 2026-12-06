@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { GitBranches, GitCommit, GitStatus } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
+import { EmptyState } from './EmptyState'
 import { Icon } from './Icon'
 
 type GitTab = 'changes' | 'history'
@@ -212,7 +213,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
         <button
           type="button"
           onClick={() => setTab('changes')}
-          className={`h-7 flex-1 rounded-md text-[11px] font-medium transition duration-150 ease-out ${
+          className={`h-7 flex-1 rounded-md text-[11px] font-medium transition duration-[var(--dur-1)] ease-out ${
             tab === 'changes'
               ? 'bg-bg-elevated text-fg'
               : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
@@ -223,7 +224,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
         <button
           type="button"
           onClick={() => setTab('history')}
-          className={`h-7 flex-1 rounded-md text-[11px] font-medium transition duration-150 ease-out ${
+          className={`h-7 flex-1 rounded-md text-[11px] font-medium transition duration-[var(--dur-1)] ease-out ${
             tab === 'history'
               ? 'bg-bg-elevated text-fg'
               : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
@@ -248,7 +249,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
                 <p className="mt-1 leading-relaxed">在终端执行 git init 后可在此管理版本</p>
               </div>
             ) : changedCount === 0 ? (
-              <p className="px-3 py-3 text-[11px] text-fg-muted">工作区干净，没有变更</p>
+              <EmptyState className="h-full" illustration="git" message="工作区没有更改" />
             ) : (
               <div className="py-1.5">
                 {staged.length > 0 && (
@@ -336,7 +337,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
                     {diff.path} {diff.staged ? '（已暂存）' : ''}
                   </span>
                   <div className="flex-1" />
-                  <button type="button" aria-label="关闭差异" className="icon-btn h-5 w-5" onClick={() => setDiff(null)}>
+                  <button type="button" aria-label="关闭差异" className="icon-btn hit-32 h-5 w-5" onClick={() => setDiff(null)}>
                     <Icon name="x" size={10} />
                   </button>
                 </div>
@@ -359,7 +360,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
                   handleCommit()
                 }
               }}
-              className="w-full resize-none rounded-md border border-line bg-bg-base px-2 py-1.5 text-[12px] text-fg outline-none transition duration-150 ease-out placeholder:text-fg-subtle focus:border-accent"
+              className="w-full resize-none rounded-md border border-line bg-bg-base px-2 py-1.5 text-[12px] text-fg outline-none transition duration-[var(--dur-1)] ease-out placeholder:text-fg-subtle focus:border-accent"
             />
             <button
               type="button"

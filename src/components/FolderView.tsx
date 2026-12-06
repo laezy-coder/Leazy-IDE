@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { DirEntry } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
-import { Icon, getFileIcon } from './Icon'
+import { Icon, FileIcon } from './Icon'
 
 interface FolderViewProps {
   path: string
@@ -74,14 +74,14 @@ export function FolderView({ path, name, onOpenFile, onOpenFolder }: FolderViewP
                 onClick={() =>
                   entry.type === 'directory' ? onOpenFolder(entry) : onOpenFile(entry)
                 }
-                className="flex items-center gap-2 rounded-md border border-line-subtle bg-bg-panel px-2.5 py-2 text-left transition duration-150 ease-out hover:border-line hover:bg-bg-hover"
+                className="flex items-center gap-2 rounded-md border border-line-subtle bg-bg-panel px-2.5 py-2 text-left transition duration-[var(--dur-1)] ease-out hover:border-line hover:bg-bg-hover"
                 title={entry.path}
               >
-                <Icon
-                  name={entry.type === 'directory' ? 'folder' : getFileIcon(entry.name)}
-                  size={14}
-                  className="shrink-0 text-fg-subtle"
-                />
+                {entry.type === 'directory' ? (
+                  <Icon name="folder" size={14} className="shrink-0 text-fg-subtle" />
+                ) : (
+                  <FileIcon name={entry.name} size={14} className="text-fg-subtle" />
+                )}
                 <span className="min-w-0 flex-1 truncate text-[12px] text-fg">{entry.name}</span>
                 <span className="shrink-0 font-mono text-[10px] tabular-nums text-fg-subtle">
                   {entry.type === 'file' ? formatSize(entry.size) : ''}

@@ -16,7 +16,9 @@ export function useFileTree(workspaceId: string | null, rootPath: string | null)
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set())
   const [loadingDirs, setLoadingDirs] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
+  const [rootLoading, setRootLoading] = useState(false)
   const rootRef = useRef<string | null>(null)
+  const initTokenRef = useRef(0)
 
   const loadDir = useCallback(async (dir: string): Promise<DirEntry[] | null> => {
     const leazy = getLeazy()
@@ -73,11 +75,20 @@ export function useFileTree(workspaceId: string | null, rootPath: string | null)
   )
 
   const initRoot = useCallback(async () => {
-    if (!rootPath) return
+    if (!rootPath) {
+      setRootLoading(false)
+      return
+    }
+    const token = ++initTokenRef.current
     rootRef.current = rootPath
+    setRootLoading(true)
     setDirCache(new Map())
     setExpandedDirs(new Set())
-    await loadDir(rootPath)
+    try {
+      await loadDir(rootPath)
+    } finally {
+      if (initTokenRef.current === token) setRootLoading(false)
+    }
   }, [rootPath, loadDir])
 
   useEffect(() => {
@@ -87,12 +98,15 @@ export function useFileTree(workspaceId: string | null, rootPath: string | null)
   const handleWatcherChange = useCallback(
     (batch: WatcherBatch) => {
       if (!rootRef.current) return
+      // 目录缓存使用主进程返回的路径分隔符；监视事件也必须用同一种，
+      // 否则 Windows 上 \ 与 / 会生成两个键，树不会刷新。
+      const sep = rootRef.current.includes('\\') ? '\\' : '/'
       const changedDirs = new Set<string>()
       for (const change of batch.changes) {
-        const parts = change.path.replace(/\\/g, '/').split('/')
+        const parts = change.path.split(/[\\/]/)
         parts.pop()
-        const parent = parts.join('/')
-        if (dirCache.has(parent) || parent === rootRef.current?.replace(/\\/g, '/')) {
+        const parent = parts.join(sep)
+        if (dirCache.has(parent) || parent === rootRef.current) {
           changedDirs.add(parent)
         }
       }
@@ -135,6 +149,7 @@ export function useFileTree(workspaceId: string | null, rootPath: string | null)
 
   return {
     visibleNodes,
+    rootLoading,
     toggleDir,
     refreshDir,
     refresh,

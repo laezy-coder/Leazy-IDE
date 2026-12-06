@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { WorkspaceHistoryItem, FileHistoryItem } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
-import { Icon, getFileIcon } from './Icon'
+import { Icon, FileIcon } from './Icon'
 
 interface HistoryPanelProps {
   onOpenWorkspace: (path: string) => void
@@ -131,7 +131,7 @@ export function HistoryPanel({ onOpenWorkspace, onOpenFile, workspacesOnly }: Hi
                     title={f.path}
                     onClick={() => onOpenFile(f.path)}
                   >
-                    <Icon name={getFileIcon(name)} size={14} className="shrink-0 text-fg-subtle" />
+                    <FileIcon name={name} size={14} className="text-fg-subtle" />
                     <span className="min-w-0 flex-1 truncate">{name}</span>
                     <span className="shrink-0 text-[10px] tabular-nums text-fg-subtle">{formatTime(f.openedAt)}</span>
                   </button>

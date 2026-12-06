@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { CH, EV } from '@shared/channels'
 import type { LeazyApi } from '@shared/api'
-import type { AppCommand, FileHistoryItem, PanelConfig, SearchProgress, ReplaceResult, WatcherBatch, WorkspaceHistoryItem } from '@shared/ipc.types'
+import type { AppCommand, DocSnapshot, FileHistoryItem, PanelConfig, SearchProgress, ReplaceResult, WatcherBatch, WorkspaceHistoryItem } from '@shared/ipc.types'
 
 /** 订阅主进程事件，返回取消订阅函数，避免监听泄漏。 */
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
@@ -21,7 +21,10 @@ const api: LeazyApi = {
     startEverything: (input) => ipcRenderer.invoke(CH.app.startEverything, input),
   },
   workspace: {
+    pick: () => ipcRenderer.invoke(CH.workspace.pick),
+    inspect: (input) => ipcRenderer.invoke(CH.workspace.inspect, input),
     open: (input) => ipcRenderer.invoke(CH.workspace.open, input),
+    openInNewWindow: (input) => ipcRenderer.invoke(CH.workspace.openInNewWindow, input),
     openFile: () => ipcRenderer.invoke(CH.workspace.openFile),
     list: () => ipcRenderer.invoke(CH.workspace.list),
     close: (input) => ipcRenderer.invoke(CH.workspace.close, input),
@@ -38,6 +41,10 @@ const api: LeazyApi = {
     move: (input) => ipcRenderer.invoke(CH.fs.move, input),
     copy: (input) => ipcRenderer.invoke(CH.fs.copy, input),
     delete: (input) => ipcRenderer.invoke(CH.fs.delete, input),
+    deleteMany: (input) => ipcRenderer.invoke(CH.fs.deleteMany, input) as Promise<import('@shared/ipc.types').IpcResult<import('@shared/ipc.types').BatchTrashResult>>,
+    restore: (input) => ipcRenderer.invoke(CH.fs.restore, input),
+    pickDirectory: (input) => ipcRenderer.invoke(CH.fs.pickDirectory, input) as Promise<import('@shared/ipc.types').IpcResult<string | null>>,
+    startDrag: (paths) => ipcRenderer.send(CH.fs.startDrag, { paths }),
     readImage: (input) => ipcRenderer.invoke(CH.fs.readImage, input),
     readDataUrl: (input) => ipcRenderer.invoke(CH.fs.readDataUrl, input),
   },
@@ -55,11 +62,17 @@ const api: LeazyApi = {
     toggleMaximize: () => ipcRenderer.invoke(CH.window.toggleMaximize),
     close: () => ipcRenderer.invoke(CH.window.close),
     isMaximized: () => ipcRenderer.invoke(CH.window.isMaximized),
+    isCursorOutside: () => ipcRenderer.invoke(CH.window.isCursorOutside),
+  },
+  doc: {
+    publish: (input) => ipcRenderer.invoke(CH.doc.publish, input),
+    get: (input) => ipcRenderer.invoke(CH.doc.get, input) as Promise<import('@shared/ipc.types').IpcResult<DocSnapshot | null>>,
   },
   panel: {
     create: (input) => ipcRenderer.invoke(CH.panel.create, input),
     getConfig: () => ipcRenderer.invoke(CH.panel.getConfig) as Promise<import('@shared/ipc.types').IpcResult<PanelConfig | null>>,
     openInMain: (path) => ipcRenderer.invoke(CH.panel.openInMain, path),
+    merge: () => ipcRenderer.invoke(CH.panel.merge),
   },
   history: {
     workspaces: () => ipcRenderer.invoke(CH.history.workspaces) as Promise<import('@shared/ipc.types').IpcResult<WorkspaceHistoryItem[]>>,
@@ -90,6 +103,8 @@ const api: LeazyApi = {
     onWindowMaximize: (cb) => subscribe<void>(EV.windowMaximize, cb as () => void),
     onWindowUnmaximize: (cb) => subscribe<void>(EV.windowUnmaximize, cb as () => void),
     onPanelOpenInMain: (cb) => subscribe<string>(EV.panelOpenInMain, cb),
+    onPanelMerge: (cb) => subscribe<PanelConfig>(EV.panelMerge, cb),
+    onDocUpdated: (cb) => subscribe<DocSnapshot>(EV.docUpdated, cb),
     onOpenPath: (cb) => subscribe<string>(EV.openPath, cb),
     onTerminalData: (cb) => subscribe<import('@shared/ipc.types').TerminalDataEvent>(EV.terminalData, cb),
     onTerminalExit: (cb) => subscribe<import('@shared/ipc.types').TerminalExitEvent>(EV.terminalExit, cb),

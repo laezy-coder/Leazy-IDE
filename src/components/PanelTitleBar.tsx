@@ -6,9 +6,11 @@ import { Icon } from './Icon'
 
 interface PanelTitleBarProps {
   title: string
+  /** 合并前同步未保存内容（面板编辑器关闭前）。 */
+  onBeforeMerge?: () => void
 }
 
-export function PanelTitleBar({ title }: PanelTitleBarProps) {
+export function PanelTitleBar({ title, onBeforeMerge }: PanelTitleBarProps) {
   const [maximized, setMaximized] = useState(false)
 
   useEffect(() => {
@@ -28,6 +30,13 @@ export function PanelTitleBar({ title }: PanelTitleBarProps) {
     void leazy.window[action]()
   }, [])
 
+  const handleMerge = useCallback(() => {
+    const leazy = getLeazy()
+    if (!leazy) return
+    onBeforeMerge?.()
+    void leazy.panel.merge()
+  }, [onBeforeMerge])
+
   return (
     <div className="titlebar-drag flex h-11 shrink-0 select-none items-center border-b border-line-subtle bg-bg-panel">
       <span className="flex items-center gap-2.5 px-3.5 text-[13px] font-medium text-fg">
@@ -38,6 +47,14 @@ export function PanelTitleBar({ title }: PanelTitleBarProps) {
       </span>
       <div className="flex-1" />
       <div className="titlebar-no-drag flex h-full items-stretch border-l border-line-subtle">
+        <button
+          type="button"
+          onClick={handleMerge}
+          title="合并到主窗口"
+          className="flex w-[46px] items-center justify-center text-fg-muted transition-colors hover:bg-bg-hover hover:text-fg"
+        >
+          <Icon name="merge" size={13} />
+        </button>
         <button
           type="button"
           onClick={() => handleWindow('minimize')}

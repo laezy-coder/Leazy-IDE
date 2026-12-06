@@ -29,7 +29,7 @@ export function ActivityBar({ active, onChange }: ActivityBarProps) {
             aria-label={item.label}
             aria-pressed={isActive}
             onClick={() => onChange(item.id)}
-            className={`relative flex h-9 w-9 items-center justify-center rounded-lg transition duration-150 ease-out active:scale-95 ${
+            className={`relative flex h-9 w-9 items-center justify-center rounded-lg transition duration-[var(--dur-1)] ease-out active:scale-95 ${
               isActive
                 ? 'bg-accent-soft text-accent'
                 : 'text-fg-muted hover:bg-bg-hover hover:text-fg'

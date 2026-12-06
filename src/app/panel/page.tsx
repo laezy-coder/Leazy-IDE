@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import type { PanelConfig } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
+import { publishDoc, publishDocNow } from '@/lib/doc-sync'
 import { PanelTitleBar } from '@/components/PanelTitleBar'
 import { SearchPanel } from '@/components/SearchPanel'
 import { WorkflowOverview } from '@/components/WorkflowOverview'
@@ -16,6 +17,8 @@ import {
   isThemePresetId,
   type ThemePresetId,
 } from '@/lib/theme-presets'
+import { applyAccentColor, normalizeAccentHex } from '@/lib/accent-color'
+import { normalizeIconTheme, type IconTheme } from '@/lib/icon-theme'
 
 const EditorPane = dynamic(() => import('@/components/EditorPane').then((m) => m.EditorPane), { ssr: false })
 
@@ -23,21 +26,29 @@ function PanelContent() {
   const [config, setConfig] = useState<PanelConfig | null>(null)
   const [editorTab, setEditorTab] = useState<EditorTab | null>(null)
   const [themePreset, setThemePreset] = useState<ThemePresetId>(DEFAULT_THEME_PRESET)
+  const [accentColor, setAccentColor] = useState<string | null>(null)
+  const [iconTheme, setIconTheme] = useState<IconTheme>('mono')
 
   useEffect(() => {
     const leazy = getLeazy()
     if (!leazy) return
-    void leazy.settings.get({ key: 'ui.themePreset' }).then((res) => {
-      if (res.ok && isThemePresetId(res.data)) setThemePreset(res.data)
+    void leazy.settings.all().then((res) => {
+      if (!res.ok) return
+      if (isThemePresetId(res.data['ui.themePreset'])) setThemePreset(res.data['ui.themePreset'])
+      setAccentColor(normalizeAccentHex(res.data['ui.accentColor']))
+      setIconTheme(normalizeIconTheme(res.data['ui.iconTheme']))
     })
   }, [])
 
   useEffect(() => {
     const preset = getThemePreset(themePreset)
-    document.documentElement.classList.toggle('light', preset.mode === 'light')
-    document.documentElement.classList.toggle('dark', preset.mode === 'dark')
-    document.documentElement.dataset.themePreset = preset.id
-  }, [themePreset])
+    const root = document.documentElement
+    root.classList.toggle('light', preset.mode === 'light')
+    root.classList.toggle('dark', preset.mode === 'dark')
+    root.dataset.themePreset = preset.id
+    root.dataset.iconTheme = iconTheme
+    applyAccentColor(accentColor, preset.mode)
+  }, [themePreset, accentColor, iconTheme])
 
   useEffect(() => {
     const leazy = getLeazy()
@@ -46,18 +57,28 @@ function PanelContent() {
       if (!res.ok || !res.data) return
       const cfg = res.data
       setConfig(cfg)
-      if (cfg.type === 'editor' && cfg.filePath) {
+      if ((cfg.type === 'editor' || cfg.type === 'outline') && cfg.filePath) {
         const name = cfg.fileName ?? cfg.filePath.split(/[/\\]/).pop() ?? 'untitled'
         const previewType = getPreviewType(name)
         const binary = isBinaryPreview(previewType)
         const readRes = binary ? null : await leazy.fs.readText({ path: cfg.filePath })
+        let content = readRes && readRes.ok ? readRes.data.content : ''
+        let dirty = false
+        if (!binary) {
+          // 主窗口可能有尚未保存的内容，优先使用脏快照
+          const snapshot = await leazy.doc.get({ path: cfg.filePath })
+          if (snapshot.ok && snapshot.data?.dirty && snapshot.data.content !== content) {
+            content = snapshot.data.content
+            dirty = true
+          }
+        }
         setEditorTab({
           id: tabId('file', cfg.filePath),
           kind: 'file',
           path: cfg.filePath,
           name,
-          content: readRes && readRes.ok ? readRes.data.content : '',
-          dirty: false,
+          content,
+          dirty,
           loading: false,
           readOnly: binary ? true : readRes?.ok ? readRes.data.readOnly : true,
           language: getLanguage(name),
@@ -67,21 +88,47 @@ function PanelContent() {
     })
   }, [])
 
+  useEffect(() => {
+    if (!config?.filePath) return
+    const leazy = getLeazy()
+    if (!leazy) return
+    return leazy.events.onDocUpdated((snapshot) => {
+      if (snapshot.path !== config.filePath) return
+      setEditorTab((prev) => {
+        if (!prev || prev.path !== snapshot.path) return prev
+        if (prev.content === snapshot.content) return prev
+        // 面板编辑器本地有未保存改动时保留本地版本
+        if (prev.dirty && config.type === 'editor') return prev
+        return { ...prev, content: snapshot.content, dirty: snapshot.dirty }
+      })
+    })
+  }, [config?.filePath, config?.type])
+
   const handleOpenInMain = useCallback((path: string) => {
     const leazy = getLeazy()
     if (leazy) void leazy.panel.openInMain(path)
   }, [])
 
   const handleEditorChange = useCallback((content: string) => {
-    setEditorTab((prev) => prev ? { ...prev, content, dirty: true } : prev)
-  }, [])
+    setEditorTab((prev) => {
+      if (!prev || prev.content === content) return prev
+      return { ...prev, content, dirty: true }
+    })
+    // 远程同步写入编辑器时内容已一致，不再回传避免回声
+    if (editorTab && editorTab.content !== content) {
+      publishDoc(editorTab.path, content, true)
+    }
+  }, [editorTab])
 
   const handleEditorSave = useCallback(async () => {
     if (!editorTab) return
     const leazy = getLeazy()
     if (!leazy) return
     const res = await leazy.fs.writeFile({ path: editorTab.path, content: editorTab.content })
-    if (res.ok) setEditorTab((prev) => prev ? { ...prev, dirty: false } : prev)
+    if (res.ok) {
+      setEditorTab((prev) => prev ? { ...prev, dirty: false } : prev)
+      publishDocNow(editorTab.path, editorTab.content, false)
+    }
   }, [editorTab])
 
   if (!config) {
@@ -90,7 +137,14 @@ function PanelContent() {
 
   return (
     <div className="flex h-screen flex-col">
-      <PanelTitleBar title={config.title} />
+      <PanelTitleBar
+        title={config.title}
+        onBeforeMerge={
+          config.type === 'editor' && editorTab
+            ? () => publishDocNow(editorTab.path, editorTab.content, editorTab.dirty)
+            : undefined
+        }
+      />
       <div className="flex min-h-0 flex-1">
         {config.type === 'search' && (
           <SearchPanel

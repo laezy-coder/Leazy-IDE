@@ -1,19 +1,31 @@
-import type { BrowserWindow } from 'electron'
+import { webContents } from 'electron'
 import { watch, type FSWatcher } from 'chokidar'
 import { EV } from '@shared/channels'
 import type { WatcherBatch, WatcherEventType } from '@shared/ipc.types'
 
-const watchers = new Map<string, FSWatcher>()
+interface WatchEntry {
+  watcher: FSWatcher
+  /** 订阅该工作区变更的窗口 webContents id，同一工作区可被多个窗口打开。 */
+  subscribers: Set<number>
+}
+
+const watchers = new Map<string, WatchEntry>()
 const batchBuffers = new Map<string, Map<string, WatcherEventType>>()
 const batchTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 const BATCH_MS = 200
 const IGNORED_PATTERS = [/\.git(?:[\\/]|$)/, /node_modules(?:[\\/]|$)/]
 
-function flushBatch(
-  workspaceId: string,
-  getWindow: () => BrowserWindow | null,
-): void {
+function sendToSubscribers(workspaceId: string, channel: string, payload: unknown): void {
+  const entry = watchers.get(workspaceId)
+  if (!entry) return
+  for (const id of entry.subscribers) {
+    const wc = webContents.fromId(id)
+    if (wc && !wc.isDestroyed()) wc.send(channel, payload)
+  }
+}
+
+function flushBatch(workspaceId: string): void {
   const buffer = batchBuffers.get(workspaceId)
   if (!buffer || buffer.size === 0) return
 
@@ -21,18 +33,10 @@ function flushBatch(
   buffer.clear()
 
   const batch: WatcherBatch = { workspaceId, changes }
-  const win = getWindow()
-  if (win && !win.isDestroyed()) {
-    win.webContents.send(EV.watcherChange, batch)
-  }
+  sendToSubscribers(workspaceId, EV.watcherChange, batch)
 }
 
-function bufferEvent(
-  workspaceId: string,
-  type: WatcherEventType,
-  path: string,
-  getWindow: () => BrowserWindow | null,
-): void {
+function bufferEvent(workspaceId: string, type: WatcherEventType, path: string): void {
   let buffer = batchBuffers.get(workspaceId)
   if (!buffer) {
     buffer = new Map()
@@ -44,16 +48,18 @@ function bufferEvent(
   if (existing) clearTimeout(existing)
   batchTimers.set(
     workspaceId,
-    setTimeout(() => flushBatch(workspaceId, getWindow), BATCH_MS),
+    setTimeout(() => flushBatch(workspaceId), BATCH_MS),
   )
 }
 
-export function startWatching(
-  workspaceId: string,
-  root: string,
-  getWindow: () => BrowserWindow | null,
-): void {
-  stopWatching(workspaceId)
+export function startWatching(workspaceId: string, root: string, subscriberId: number): void {
+  const existing = watchers.get(workspaceId)
+  if (existing) {
+    existing.subscribers.add(subscriberId)
+    // 该工作区已在别的窗口打开，向新窗口补发一次 ready。
+    sendToSubscribers(workspaceId, EV.watcherReady, { workspaceId })
+    return
+  }
 
   const watcher = watch(root, {
     ignored: IGNORED_PATTERS,
@@ -63,33 +69,43 @@ export function startWatching(
     awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 50 },
   })
 
-  watcher.on('add', (path) => bufferEvent(workspaceId, 'add', path, getWindow))
-  watcher.on('change', (path) => bufferEvent(workspaceId, 'change', path, getWindow))
-  watcher.on('unlink', (path) => bufferEvent(workspaceId, 'unlink', path, getWindow))
-  watcher.on('addDir', (path) => bufferEvent(workspaceId, 'addDir', path, getWindow))
-  watcher.on('unlinkDir', (path) => bufferEvent(workspaceId, 'unlinkDir', path, getWindow))
-  watcher.on('ready', () => {
-    const win = getWindow()
-    if (win && !win.isDestroyed()) {
-      win.webContents.send(EV.watcherReady, { workspaceId })
-    }
-  })
+  const entry: WatchEntry = { watcher, subscribers: new Set([subscriberId]) }
+  watchers.set(workspaceId, entry)
 
-  watchers.set(workspaceId, watcher)
+  watcher.on('add', (path) => bufferEvent(workspaceId, 'add', path))
+  watcher.on('change', (path) => bufferEvent(workspaceId, 'change', path))
+  watcher.on('unlink', (path) => bufferEvent(workspaceId, 'unlink', path))
+  watcher.on('addDir', (path) => bufferEvent(workspaceId, 'addDir', path))
+  watcher.on('unlinkDir', (path) => bufferEvent(workspaceId, 'unlinkDir', path))
+  watcher.on('ready', () => {
+    sendToSubscribers(workspaceId, EV.watcherReady, { workspaceId })
+  })
 }
 
-export function stopWatching(workspaceId: string): void {
-  const watcher = watchers.get(workspaceId)
-  if (watcher) {
-    void watcher.close()
-    watchers.delete(workspaceId)
+/** 取消一个窗口的订阅；没有订阅者时关闭底层 watcher。 */
+export function stopWatching(workspaceId: string, subscriberId?: number): void {
+  const entry = watchers.get(workspaceId)
+  if (!entry) return
+  if (subscriberId !== undefined) {
+    entry.subscribers.delete(subscriberId)
+    if (entry.subscribers.size > 0) return
   }
+  void entry.watcher.close()
+  watchers.delete(workspaceId)
   const timer = batchTimers.get(workspaceId)
   if (timer) {
     clearTimeout(timer)
     batchTimers.delete(workspaceId)
   }
   batchBuffers.delete(workspaceId)
+}
+
+/** 窗口关闭时清理它的全部订阅。 */
+export function stopWatchingFor(subscriberId: number): void {
+  for (const [workspaceId, entry] of watchers) {
+    entry.subscribers.delete(subscriberId)
+    if (entry.subscribers.size === 0) stopWatching(workspaceId)
+  }
 }
 
 export function stopAll(): void {

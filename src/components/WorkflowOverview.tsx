@@ -266,7 +266,7 @@ export function WorkflowOverview({
                 key={sw.path}
                 type="button"
                 onClick={() => setSelectedPath(sw.path)}
-                className="group flex flex-col overflow-hidden rounded-card border border-line bg-bg-panel text-left shadow-panel transition duration-150 ease-out hover:-translate-y-px hover:border-accent hover:shadow-menu"
+                className="group flex flex-col overflow-hidden rounded-card border border-line bg-bg-panel text-left shadow-panel transition duration-[var(--dur-2)] ease-out hover:-translate-y-px hover:border-accent hover:shadow-menu"
               >
                 <div className="flex items-center gap-2 border-b border-line-subtle px-4 py-3">
                   <FlowStatusBadge status={statusSummary} showLabel={false} />

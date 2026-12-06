@@ -8,6 +8,10 @@ export type ThemePresetId =
   | 'paper-light'
   | 'darcula-dark'
   | 'darcula-light'
+  | 'solarized-dark'
+  | 'solarized-light'
+  | 'one-dark'
+  | 'one-light'
 
 export interface TerminalTheme {
   background: string
@@ -125,6 +129,62 @@ export const THEME_PRESETS: ThemePreset[] = [
     },
     swatches: ['#F2F2F2', '#FFFFFF', '#3574F0'],
   },
+  {
+    id: 'solarized-dark',
+    label: 'Solarized · 深色',
+    description: '低对比青灰 · 沉稳护眼',
+    mode: 'dark',
+    monacoTheme: 'leazy-solarized-dark',
+    terminal: {
+      background: '#002B36',
+      foreground: '#839496',
+      cursor: '#93A1A1',
+      selectionBackground: '#268BD240',
+    },
+    swatches: ['#002B36', '#073642', '#268BD2'],
+  },
+  {
+    id: 'solarized-light',
+    label: 'Solarized · 浅色',
+    description: '暖沙纸面 · 经典 Solarized',
+    mode: 'light',
+    monacoTheme: 'leazy-solarized-light',
+    terminal: {
+      background: '#FDF6E3',
+      foreground: '#586E75',
+      cursor: '#586E75',
+      selectionBackground: '#268BD233',
+    },
+    swatches: ['#FDF6E3', '#EEE8D5', '#268BD2'],
+  },
+  {
+    id: 'one-dark',
+    label: 'One Dark',
+    description: 'Atom 深色 · 柔和蓝强调',
+    mode: 'dark',
+    monacoTheme: 'leazy-one-dark',
+    terminal: {
+      background: '#282C34',
+      foreground: '#ABB2BF',
+      cursor: '#528BFF',
+      selectionBackground: '#3E4451',
+    },
+    swatches: ['#282C34', '#21252B', '#61AFEF'],
+  },
+  {
+    id: 'one-light',
+    label: 'One Light',
+    description: 'Atom 浅色 · 清爽蓝强调',
+    mode: 'light',
+    monacoTheme: 'leazy-one-light',
+    terminal: {
+      background: '#FAFAFA',
+      foreground: '#383A42',
+      cursor: '#4078F2',
+      selectionBackground: '#D0D7FF',
+    },
+    swatches: ['#FAFAFA', '#F0F0F0', '#4078F2'],
+  },
 ]
 
 export const DEFAULT_THEME_PRESET: ThemePresetId = 'warm-dark'
@@ -154,5 +214,13 @@ export function toggleThemePreset(id: ThemePresetId): ThemePresetId {
       return 'darcula-light'
     case 'darcula-light':
       return 'darcula-dark'
+    case 'solarized-dark':
+      return 'solarized-light'
+    case 'solarized-light':
+      return 'solarized-dark'
+    case 'one-dark':
+      return 'one-light'
+    case 'one-light':
+      return 'one-dark'
   }
 }

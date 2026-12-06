@@ -25,7 +25,7 @@ export function MarkdownPreview({ content, onChange, readOnly }: MarkdownPreview
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium transition duration-150 ease-out ${
+              className={`rounded px-2 py-0.5 text-[11px] font-medium transition duration-[var(--dur-1)] ease-out ${
                 mode === m ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:text-fg'
               }`}
             >

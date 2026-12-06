@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SearchProgress, SearchResultItem } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
-import { Icon, getFileIcon } from './Icon'
+import { EmptyState } from './EmptyState'
+import { Icon, FileIcon } from './Icon'
 
 interface SearchPanelProps {
   workspacePath: string | null
@@ -49,6 +50,7 @@ export function SearchPanel({
   const [startingEverything, setStartingEverything] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [replaceInfo, setReplaceInfo] = useState<string | null>(null)
+  const [searchedPattern, setSearchedPattern] = useState('')
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set())
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -69,6 +71,7 @@ export function SearchPanel({
     setEngine(null)
     setError(null)
     setReplaceInfo(null)
+    setSearchedPattern('')
   }, [clearToken])
 
   useEffect(() => {
@@ -102,6 +105,7 @@ export function SearchPanel({
     setEngine(null)
     setEngineHint(null)
     setExpandedFiles(new Set())
+    setSearchedPattern(pattern.trim())
 
     try {
       if (mode === 'filename') {
@@ -267,7 +271,7 @@ export function SearchPanel({
             <button
               type="button"
               onClick={() => setMode('content')}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium transition duration-150 ease-out ${
+              className={`rounded px-2 py-0.5 text-[11px] font-medium transition duration-[var(--dur-1)] ease-out ${
                 mode === 'content' ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:text-fg'
               }`}
             >
@@ -276,7 +280,7 @@ export function SearchPanel({
             <button
               type="button"
               onClick={() => setMode('filename')}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium transition duration-150 ease-out ${
+              className={`rounded px-2 py-0.5 text-[11px] font-medium transition duration-[var(--dur-1)] ease-out ${
                 mode === 'filename' ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:text-fg'
               }`}
             >
@@ -498,6 +502,20 @@ export function SearchPanel({
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto py-1">
+        {results.length === 0 &&
+          !searching &&
+          !error &&
+          pattern.trim() !== '' &&
+          pattern.trim() === searchedPattern && (
+            <EmptyState
+              className="h-full"
+              illustration="search"
+              message={`没有找到 “${pattern.trim()}”`}
+              actionLabel="重新搜索"
+              onAction={() => void handleSearch()}
+              shortcut="Ctrl+F"
+            />
+          )}
         {results.map((item) => {
           const fileName = item.path.split(/[/\\]/).pop() ?? item.path
           const relPath = workspacePath ? item.path.slice(workspacePath.length + 1) : item.path
@@ -519,7 +537,7 @@ export function SearchPanel({
                   </span>
                 )}
                 <span className="mt-[1px] flex shrink-0 items-center">
-                  <Icon name={getFileIcon(fileName)} size={14} />
+                  <FileIcon name={fileName} size={14} />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">

@@ -35,6 +35,29 @@ export interface DirEntry {
   hidden: boolean
 }
 
+/** 删除后返回的撤销记录：主进程把文件暂存到应用回收站。 */
+export interface TrashResult {
+  undoId: string
+  name: string
+  path: string
+  type: NodeType
+}
+
+/** 批量删除结果：一次撤销记录可整体恢复。 */
+export interface BatchTrashResult {
+  undoId: string
+  items: TrashResult[]
+}
+
+export interface RestoreResult {
+  path: string
+  name: string
+  /** 批量恢复时实际恢复的条目。 */
+  items?: Array<{ path: string; name: string }>
+  /** 批量恢复时失败的条目（同名占用等）。 */
+  failed?: Array<{ path: string; message: string }>
+}
+
 export interface WorkspaceMeta {
   id: string
   name: string
@@ -144,6 +167,23 @@ export interface PanelConfig {
   filePath?: string
   fileName?: string
   title: string
+}
+
+/** 面板窗口位置/尺寸记忆。 */
+export interface PanelBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+  maximized?: boolean
+}
+
+/** 跨窗口文档快照：用于大纲/编辑器面板实时同步。 */
+export interface DocSnapshot {
+  path: string
+  content: string
+  dirty: boolean
+  updatedAt: number
 }
 /* ---------- 历史记录 ---------- */
 

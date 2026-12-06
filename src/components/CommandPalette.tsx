@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { Icon } from './Icon'
 
 export interface PaletteCommand {
@@ -29,15 +30,51 @@ function fuzzyMatch(query: string, text: string): boolean {
   return qi === q.length
 }
 
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+}
+
+const MAC_KEYS: Record<string, string> = {
+  Ctrl: '⌘', Cmd: '⌘', Meta: '⌘', Shift: '⇧', Alt: '⌥', Option: '⌥',
+}
+
+/** Ctrl+S → ⌘S（macOS），其余平台保持原样。 */
+function formatShortcut(shortcut: string, mac: boolean): string {
+  if (!mac) return shortcut
+  return shortcut
+    .split('+')
+    .map((part) => MAC_KEYS[part] ?? (part.length === 1 ? part.toUpperCase() : part))
+    .join('')
+}
+
+function ariaShortcut(shortcut: string): string {
+  return shortcut
+    .split('+')
+    .map((part) => (part === 'Ctrl' ? 'Control' : part === 'Cmd' || part === 'Meta' ? 'Meta' : part))
+    .join('+')
+}
+
 export function CommandPalette({ open, commands, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(dialogRef, open)
+  const mac = isMacPlatform()
 
   const filtered = useMemo(
-    () => commands.filter((c) => fuzzyMatch(query, `${c.category ?? ''} ${c.label}`)),
-    [commands, query],
+    () =>
+      commands.filter((c) =>
+        fuzzyMatch(
+          query,
+          `${c.category ?? ''} ${c.label} ${c.shortcut ?? ''} ${
+            c.shortcut && mac ? formatShortcut(c.shortcut, true) : ''
+          }`,
+        ),
+      ),
+    [commands, query, mac],
   )
 
   useEffect(() => {
@@ -76,8 +113,19 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
       onClick={onClose}
     >
       <div
-        className="animate-pop w-[600px] max-w-[92%] overflow-hidden rounded-xl border border-line bg-bg-panel shadow-float"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="命令面板"
+        tabIndex={-1}
+        className="animate-modal w-[600px] max-w-[92%] overflow-hidden rounded-xl border border-line bg-bg-panel shadow-float"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            onClose()
+          }
+        }}
       >
         <div className="flex h-12 items-center gap-2.5 border-b border-line-subtle px-4">
           <Icon name="search" size={15} className="shrink-0 text-fg-subtle" />
@@ -86,10 +134,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                onClose()
-              } else if (e.key === 'ArrowDown') {
+              if (e.key === 'ArrowDown') {
                 e.preventDefault()
                 setIndex((i) => Math.min(i + 1, Math.max(filtered.length - 1, 0)))
               } else if (e.key === 'ArrowUp') {
@@ -113,6 +158,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
             <button
               key={cmd.id}
               type="button"
+              aria-keyshortcuts={cmd.shortcut ? ariaShortcut(cmd.shortcut) : undefined}
               onMouseEnter={() => setIndex(i)}
               onClick={() => runAt(i)}
               className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors duration-100 ${
@@ -128,7 +174,9 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
               </span>
               <span className="flex-1 truncate">{cmd.label}</span>
               {cmd.shortcut && (
-                <span className="kbd shrink-0">{cmd.shortcut}</span>
+                <span className="kbd shrink-0" title={cmd.shortcut}>
+                  {formatShortcut(cmd.shortcut, mac)}
+                </span>
               )}
             </button>
           ))}
@@ -147,6 +195,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
             <span className="kbd">Esc</span>
             关闭
           </span>
+          <span className="ml-auto text-fg-subtle">也可输入快捷键查找</span>
         </div>
       </div>
     </div>

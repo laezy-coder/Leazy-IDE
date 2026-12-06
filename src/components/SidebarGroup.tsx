@@ -2,6 +2,7 @@
 
 import type { IconName } from './Icon'
 import { Icon } from './Icon'
+import { useDetachDrag } from '@/hooks/useDetachDrag'
 
 interface SidebarGroupProps {
   id: string
@@ -16,6 +17,8 @@ interface SidebarGroupProps {
   contentHeight?: number
   /** 占用侧边栏剩余高度（内容区 flex-1 + 内部滚动）。 */
   grow?: boolean
+  /** 拖出窗口时把该分组弹出为独立面板窗口。 */
+  onDetach?: () => void
   children: React.ReactNode
 }
 
@@ -30,8 +33,10 @@ export function SidebarGroup({
   maxHeight,
   contentHeight,
   grow,
+  onDetach,
   children,
 }: SidebarGroupProps) {
+  const detachProps = useDetachDrag(onDetach)
   return (
     <section
       id={`sidebar-group-${id}`}
@@ -45,9 +50,13 @@ export function SidebarGroup({
         <button
           type="button"
           onClick={onToggle}
-          title={collapsed ? `展开「${title}」` : `收起「${title}」`}
+          title={
+            `${collapsed ? `展开「${title}」` : `收起「${title}」`}` +
+            (onDetach ? ' · 拖出窗口可弹出' : '')
+          }
           aria-expanded={!collapsed}
           className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 text-left transition-colors"
+          {...detachProps}
         >
           <Icon
             name={collapsed ? 'chevron-right' : 'chevron-down'}

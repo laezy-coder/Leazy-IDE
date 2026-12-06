@@ -128,12 +128,23 @@ export function useEditorTabs() {
     }
 
     const res = await leazy.fs.readText({ path: entry.path })
+    let content = res.ok ? res.data.content : `// 加载失败: ${res.error.message}`
+    let dirty = false
+    if (res.ok) {
+      // 其他窗口可能有尚未保存的内容，优先沿用脏快照
+      const snapshot = await leazy.doc.get({ path: entry.path })
+      if (snapshot.ok && snapshot.data?.dirty && snapshot.data.content !== content) {
+        content = snapshot.data.content
+        dirty = true
+      }
+    }
     setTabs((prev) =>
       prev.map((t) =>
         t.id === id
           ? {
               ...t,
-              content: res.ok ? res.data.content : `// 加载失败: ${res.error.message}`,
+              content,
+              dirty,
               loading: false,
               readOnly: res.ok ? res.data.readOnly : true,
             }
@@ -257,6 +268,29 @@ export function useEditorTabs() {
     )
   }, [])
 
+  /** 其他窗口推送的内容：本地有未保存改动时保留本地版本。 */
+  const applyRemoteContent = useCallback((path: string, content: string, dirty: boolean) => {
+    setTabs((prev) =>
+      prev.map((t) => {
+        if (t.kind !== 'file' || t.path !== path) return t
+        if (t.content === content && t.dirty === dirty) return t
+        if (t.dirty && t.content !== content) return t
+        return { ...t, content, dirty }
+      }),
+    )
+  }, [])
+
+  /** 面板合并时强制采用面板内容（显式用户操作，以合并方为准）。 */
+  const replaceContent = useCallback((path: string, content: string, dirty: boolean) => {
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.kind === 'file' && t.path === path && (t.content !== content || t.dirty !== dirty)
+          ? { ...t, content, dirty }
+          : t,
+      ),
+    )
+  }, [])
+
   const saveTab = useCallback(async (id: string): Promise<boolean> => {
     const leazy = getLeazy()
     if (!leazy) return false
@@ -320,6 +354,8 @@ export function useEditorTabs() {
     closeTab,
     closeActive,
     updateContent,
+    applyRemoteContent,
+    replaceContent,
     saveTab,
     saveActive,
     saveAll,

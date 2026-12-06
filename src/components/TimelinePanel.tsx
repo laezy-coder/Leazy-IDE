@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { getLeazy } from '@/lib/leazy'
-import { Icon, getFileIcon } from './Icon'
+import { Icon, FileIcon } from './Icon'
 
 interface TimelinePanelProps {
   workspacePath: string | null
@@ -107,7 +107,7 @@ export function TimelinePanel({ workspacePath, activeFilePath, onOpenFile }: Tim
                 }`}
                 title={entry.path}
               >
-                <Icon name={getFileIcon(entry.name)} size={14} className="shrink-0 text-fg-subtle" />
+                <FileIcon name={entry.name} size={14} className="text-fg-subtle" />
                 <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                 <span className="shrink-0 text-[10px] tabular-nums text-fg-subtle">{formatTime(entry.mtime)}</span>
               </button>

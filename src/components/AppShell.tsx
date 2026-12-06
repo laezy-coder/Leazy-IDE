@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import type { DirEntry, WorkspaceMeta, AppCommand, PanelType } from '@shared/ipc.types'
+import type { DirEntry, WorkspaceMeta, AppCommand, PanelConfig, PanelType } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
 import { registerWorkspaceFiles } from '@/lib/monaco-config'
+import { publishDoc, publishDocNow } from '@/lib/doc-sync'
 import {
   DEFAULT_THEME_PRESET,
   THEME_PRESETS,
@@ -14,10 +15,14 @@ import {
   type ThemePresetId,
 } from '@/lib/theme-presets'
 import { parseGraphOrNull, WORKFLOW_FILENAME, type SubWorkspace } from '@/lib/flowchart-types'
+import { applyAccentColor, normalizeAccentHex } from '@/lib/accent-color'
+import { normalizeIconTheme, type IconTheme } from '@/lib/icon-theme'
 import { useFileTree } from '@/hooks/useFileTree'
 import { useEditorTabs } from '@/hooks/useEditorTabs'
 import { useWorkflowList } from '@/hooks/useWorkflowList'
+import { useDetachDrag } from '@/hooks/useDetachDrag'
 import { FileTree } from './FileTree'
+import { Breadcrumbs } from './Breadcrumbs'
 import { EditorTabs } from './EditorTabs'
 import { StatusBar } from './StatusBar'
 import { SettingsPanel } from './SettingsPanel'
@@ -35,6 +40,9 @@ import { GitPanel } from './GitPanel'
 import { CommandPalette, type PaletteCommand } from './CommandPalette'
 import { BottomPanel, type BottomPanelTab } from './BottomPanel'
 import { SidebarGroup } from './SidebarGroup'
+import { EmptyState } from './EmptyState'
+import { WorkspaceOpenDialog } from './WorkspaceOpenDialog'
+import { useUndo } from './UndoProvider'
 
 import { DebugPanel } from './DebugPanel'
 import { ProblemsPanel } from './ProblemsPanel'
@@ -57,17 +65,35 @@ function normalizePathKey(p: string): string {
   return p.replace(/\\/g, '/').toLowerCase()
 }
 
+function pathName(p: string): string {
+  return p.split(/[/\\]/).filter(Boolean).pop() ?? p
+}
+
+const SIDEBAR_MIN_WIDTH = 220
+const SIDEBAR_MAX_WIDTH = 480
+const SIDEBAR_DEFAULT_WIDTH = 288
+
+function clampSidebarWidth(width: number): number {
+  if (!Number.isFinite(width)) return SIDEBAR_DEFAULT_WIDTH
+  return Math.min(Math.max(Math.round(width), SIDEBAR_MIN_WIDTH), SIDEBAR_MAX_WIDTH)
+}
+
 type ExplorerSection = 'files' | 'outline' | 'timeline'
 
 export function AppShell() {
   const [bridgeReady, setBridgeReady] = useState(false)
   const [workspace, setWorkspace] = useState<WorkspaceMeta | null>(null)
+  const [pendingWorkspace, setPendingWorkspace] = useState<{ path: string; name: string } | null>(null)
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [status, setStatus] = useState('就绪')
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [activePanel, setActivePanel] = useState<ActivityPanel>('workflow')
   const [themePreset, setThemePreset] = useState<ThemePresetId>(DEFAULT_THEME_PRESET)
+  const [accentColor, setAccentColor] = useState<string | null>(null)
+  const [iconTheme, setIconTheme] = useState<IconTheme>('mono')
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH)
+  const [sidebarResizing, setSidebarResizing] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [flowBindings, setFlowBindings] = useState<Map<string, FlowFileBinding>>(new Map())
   const [flowFocus, setFlowFocus] = useState<FlowFocus | null>(null)
@@ -87,15 +113,20 @@ export function AppShell() {
   const [searchClearTick, setSearchClearTick] = useState(0)
   const [jumpRequest, setJumpRequest] = useState<{ line: number; token: number } | null>(null)
   const themeLoadedRef = useRef(false)
+  const themePresetRef = useRef<ThemePresetId>(DEFAULT_THEME_PRESET)
+  const skipThemeTransitionRef = useRef(true)
+  const themeTransitionTimerRef = useRef<number | null>(null)
   const theme = getThemePreset(themePreset).mode
 
-  const { visibleNodes, toggleDir, refreshDir, refresh, error: treeError } = useFileTree(
+  const { visibleNodes, rootLoading, toggleDir, refreshDir, refresh, error: treeError } = useFileTree(
     workspace?.id ?? null,
     workspace?.path ?? null,
   )
 
   const editor = useEditorTabs()
+  const applyRemoteContent = editor.applyRemoteContent
   const flowList = useWorkflowList(workspace?.path ?? null)
+  const { undoLatest } = useUndo()
 
   useEffect(() => {
     setBridgeReady(getLeazy() !== null)
@@ -112,23 +143,79 @@ export function AppShell() {
         e.preventDefault()
         setBottomPanel((prev) => ({ ...prev, collapsed: !prev.collapsed }))
       }
+      if (mod && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+        const target = e.target instanceof HTMLElement ? e.target : null
+        // 编辑器、输入框和终端各有自己的撤销/输入语义，不能抢占。
+        if (target?.closest('.monaco-editor, input, textarea, select, [contenteditable="true"]')) return
+        if (paletteOpen || showSettings) return
+        e.preventDefault()
+        void undoLatest()
+      }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
+  }, [paletteOpen, showSettings, undoLatest])
 
   useEffect(() => {
     const preset = getThemePreset(themePreset)
-    document.documentElement.classList.toggle('light', preset.mode === 'light')
-    document.documentElement.classList.toggle('dark', preset.mode === 'dark')
-    document.documentElement.dataset.themePreset = preset.id
+    const root = document.documentElement
+    const animate = !skipThemeTransitionRef.current
+    skipThemeTransitionRef.current = false
+    themePresetRef.current = preset.id
+    if (animate) {
+      // 先让过渡规则参与计算，再切换颜色类，避免首帧直接跳变。
+      root.classList.add('theme-switching')
+      void root.offsetWidth
+    }
+    root.classList.toggle('light', preset.mode === 'light')
+    root.classList.toggle('dark', preset.mode === 'dark')
+    root.dataset.themePreset = preset.id
+    // 自定义强调色以行内变量覆盖预设，null 时回到预设色。
+    applyAccentColor(accentColor, preset.mode)
+    if (animate) {
+      if (themeTransitionTimerRef.current !== null) {
+        window.clearTimeout(themeTransitionTimerRef.current)
+      }
+      themeTransitionTimerRef.current = window.setTimeout(() => {
+        root.classList.remove('theme-switching')
+        themeTransitionTimerRef.current = null
+      }, 180)
+    }
     if (!themeLoadedRef.current) return
     const leazy = getLeazy()
     if (leazy) {
       void leazy.settings.set({ key: 'ui.themePreset', value: preset.id })
       void leazy.settings.set({ key: 'ui.theme', value: preset.mode })
     }
-  }, [themePreset])
+  }, [themePreset, accentColor])
+
+  useEffect(
+    () => () => {
+      if (themeTransitionTimerRef.current !== null) {
+        window.clearTimeout(themeTransitionTimerRef.current)
+      }
+      document.documentElement.classList.remove('theme-switching')
+    },
+    [],
+  )
+
+  useEffect(() => {
+    document.documentElement.dataset.iconTheme = iconTheme
+    if (!themeLoadedRef.current) return
+    const leazy = getLeazy()
+    if (leazy) void leazy.settings.set({ key: 'ui.iconTheme', value: iconTheme })
+  }, [iconTheme])
+
+  useEffect(() => {
+    if (!themeLoadedRef.current) return
+    const leazy = getLeazy()
+    if (!leazy) return
+    // 取色器拖动会连续触发变化，写入防抖到停止后一次。
+    const timer = window.setTimeout(() => {
+      void leazy.settings.set({ key: 'ui.accentColor', value: accentColor ?? '' })
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [accentColor])
 
   useEffect(() => {
     const leazy = getLeazy()
@@ -139,10 +226,21 @@ export function AppShell() {
     void leazy.settings.all().then((res) => {
       if (res.ok) {
         const savedPreset = res.data['ui.themePreset']
-        if (isThemePresetId(savedPreset)) {
-          setThemePreset(savedPreset)
-        } else if (res.data['ui.theme'] === 'light') {
-          setThemePreset('warm-light')
+        const saved = isThemePresetId(savedPreset)
+          ? savedPreset
+          : res.data['ui.theme'] === 'light'
+            ? 'warm-light'
+            : null
+        if (saved && saved !== themePresetRef.current) {
+          // 恢复持久化主题属于启动初始化，不播放过渡。
+          skipThemeTransitionRef.current = true
+          setThemePreset(saved)
+        }
+        setAccentColor(normalizeAccentHex(res.data['ui.accentColor']))
+        setIconTheme(normalizeIconTheme(res.data['ui.iconTheme']))
+        const savedWidth = Number(res.data['ui.sidebarWidth'])
+        if (Number.isFinite(savedWidth) && savedWidth > 0) {
+          setSidebarWidth(clampSidebarWidth(savedWidth))
         }
       }
       themeLoadedRef.current = true
@@ -199,12 +297,68 @@ export function AppShell() {
     }
   }, [bottomPanel])
 
-  const handleOpenWorkspace = useCallback(async () => {
+  const persistSidebarWidth = useCallback((width: number) => {
+    const leazy = getLeazy()
+    if (leazy) void leazy.settings.set({ key: 'ui.sidebarWidth', value: String(width) })
+  }, [])
+
+  const startSidebarResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      const element = e.currentTarget
+      try {
+        element.setPointerCapture(e.pointerId)
+      } catch {
+        // 某些环境不支持指针捕获，窗口监听仍然可用
+      }
+      const startX = e.clientX
+      const startWidth = sidebarWidth
+      setSidebarResizing(true)
+      document.body.classList.add('resizing-x')
+      const move = (ev: PointerEvent) => {
+        setSidebarWidth(clampSidebarWidth(startWidth + ev.clientX - startX))
+      }
+      const end = (ev: PointerEvent) => {
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', end)
+        window.removeEventListener('pointercancel', end)
+        document.body.classList.remove('resizing-x')
+        setSidebarResizing(false)
+        const final = clampSidebarWidth(startWidth + ev.clientX - startX)
+        setSidebarWidth(final)
+        persistSidebarWidth(final)
+      }
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', end)
+      window.addEventListener('pointercancel', end)
+    },
+    [sidebarWidth, persistSidebarWidth],
+  )
+
+  const handleSidebarResizeKey = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      const step = (e.key === 'ArrowRight' ? 16 : -16) * (e.shiftKey ? 4 : 1)
+      const next = clampSidebarWidth(sidebarWidth + step)
+      setSidebarWidth(next)
+      persistSidebarWidth(next)
+    },
+    [sidebarWidth, persistSidebarWidth],
+  )
+
+  const resetSidebarWidth = useCallback(() => {
+    setSidebarWidth(SIDEBAR_DEFAULT_WIDTH)
+    persistSidebarWidth(SIDEBAR_DEFAULT_WIDTH)
+  }, [persistSidebarWidth])
+
+  const openWorkspaceDirect = useCallback(async (path: string) => {
     const leazy = getLeazy()
     if (!leazy) return
     setError(null)
     setStatus('正在打开工作区…')
-    const res = await leazy.workspace.open({})
+    const res = await leazy.workspace.open({ path })
     if (!res.ok) {
       setError(res.error.message)
       setStatus('打开失败')
@@ -218,6 +372,63 @@ export function AppShell() {
     setSelectedPath(null)
     setActivePanel('workflow')
     setStatus(`工作区：${res.data.name}`)
+  }, [])
+
+  // 新窗口通过 ?workspace= 指定初始工作区，启动后只打开一次。
+  const pendingInitialWorkspaceRef = useRef<string | null>(
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('workspace'),
+  )
+
+  useEffect(() => {
+    const initialPath = pendingInitialWorkspaceRef.current
+    if (!initialPath) return
+    pendingInitialWorkspaceRef.current = null
+    try {
+      window.history.replaceState(null, '', window.location.pathname)
+    } catch {
+      // file:// 下个别环境禁止改写历史；本次打开不受影响
+    }
+    void openWorkspaceDirect(initialPath)
+  }, [openWorkspaceDirect])
+
+  const handleOpenWorkspace = useCallback(async () => {
+    const leazy = getLeazy()
+    if (!leazy) return
+    setError(null)
+    setStatus('正在选择工作区…')
+    const res = await leazy.workspace.pick()
+    if (!res.ok) {
+      setError(res.error.message)
+      setStatus('打开失败')
+      return
+    }
+    if (!res.data) {
+      setStatus('已取消')
+      return
+    }
+    // 空窗口没有可保留的内容，直接在当前窗口打开。
+    if (!workspace) {
+      await openWorkspaceDirect(res.data)
+      return
+    }
+    setStatus('就绪')
+    setPendingWorkspace({ path: res.data, name: pathName(res.data) })
+  }, [workspace, openWorkspaceDirect])
+
+  const handleOpenWorkspaceInNewWindow = useCallback(async (path: string) => {
+    const leazy = getLeazy()
+    if (!leazy) return
+    setError(null)
+    setStatus('正在新窗口打开工作区…')
+    const res = await leazy.workspace.openInNewWindow({ path })
+    if (!res.ok) {
+      setError(res.error.message)
+      setStatus('打开失败')
+      return
+    }
+    setStatus('已在新窗口打开')
   }, [])
 
   const handleOpenFile = useCallback(async () => {
@@ -488,14 +699,41 @@ export function AppShell() {
     else await refresh()
   }, [workspace, refresh])
 
+  const saveActiveWithSync = useCallback(async () => {
+    const tab = editor.activeTab
+    const saved = await editor.saveActive()
+    if (!saved) return false
+    if (tab?.kind === 'file') publishDocNow(tab.path, tab.content, false)
+    return true
+  }, [editor])
+
+  const handleEditorContentChange = useCallback(
+    (id: string, content: string) => {
+      const tab = editor.tabs.find((t) => t.id === id)
+      // 远程同步写入 Monaco 时也会触发 onChange，内容相同则不再广播，避免回声。
+      if (tab && tab.content === content) return
+      editor.updateContent(id, content)
+      if (tab?.kind === 'file') publishDoc(tab.path, content, true)
+    },
+    [editor],
+  )
+
   const handleCommand = useCallback((cmd: AppCommand) => {
     switch (cmd) {
       case 'open-workspace': void handleOpenWorkspace(); break
       case 'open-file': void handleOpenFile(); break
       case 'new-file': void handleNewFile(); break
       case 'new-folder': void handleNewDir(); break
-      case 'save': void editor.saveActive().then((ok) => { if (!ok) setError('保存失败') }); break
-      case 'save-all': void editor.saveAll().then((ok) => { if (!ok) setError('部分保存失败') }); break
+      case 'save': void saveActiveWithSync().then((ok) => { if (!ok) setError('保存失败') }); break
+      case 'save-all': void editor.saveAll().then((ok) => {
+        if (!ok) {
+          setError('部分保存失败')
+          return
+        }
+        for (const tab of editor.tabs) {
+          if (tab.kind === 'file') publishDocNow(tab.path, tab.content, false)
+        }
+      }); break
       case 'close-tab': editor.closeActive(); break
       case 'next-tab': editor.nextTab(); break
       case 'prev-tab': editor.prevTab(); break
@@ -505,7 +743,7 @@ export function AppShell() {
       case 'open-settings': setShowSettings(true); break
       case 'open-history': editor.openHistory(); break
     }
-  }, [handleOpenWorkspace, handleOpenFile, handleNewFile, handleNewDir, handleRefresh, handleActivityChange, editor])
+  }, [handleOpenWorkspace, handleOpenFile, handleNewFile, handleNewDir, handleRefresh, handleActivityChange, editor, saveActiveWithSync])
 
   useEffect(() => {
     const leazy = getLeazy()
@@ -573,6 +811,49 @@ export function AppShell() {
     }
   }, [workspace, editor.activeTab])
 
+  const searchDetach = useDetachDrag(() => handlePopoutPanel('search'))
+  const workflowDetach = useDetachDrag(() => handlePopoutPanel('workflow'))
+
+  useEffect(() => {
+    const leazy = getLeazy()
+    if (!leazy) return
+    return leazy.events.onDocUpdated((snapshot) => {
+      applyRemoteContent(snapshot.path, snapshot.content, snapshot.dirty)
+    })
+  }, [applyRemoteContent])
+
+  useEffect(() => {
+    const leazy = getLeazy()
+    if (!leazy) return
+    return leazy.events.onPanelMerge((config: PanelConfig) => {
+      if (config.filePath && (config.type === 'editor' || config.type === 'outline')) {
+        const entry: DirEntry = {
+          name: config.fileName ?? pathName(config.filePath),
+          path: config.filePath,
+          type: 'file',
+          size: 0,
+          mtime: Date.now(),
+          hidden: false,
+        }
+        handleSelectFile(entry)
+        if (config.type === 'editor') {
+          // 显式合并时以面板内容为准，覆盖主窗口同文件的旧版本
+          const path = config.filePath
+          void leazy.doc.get({ path }).then((res) => {
+            if (res.ok && res.data) {
+              editor.replaceContent(path, res.data.content, res.data.dirty)
+            }
+          })
+        }
+      }
+      if (config.type === 'outline') focusExplorerSection('outline')
+      else if (config.type === 'timeline') focusExplorerSection('timeline')
+      else if (config.type === 'search') setActivePanel('search')
+      else if (config.type === 'workflow') setActivePanel('workflow')
+      else setActivePanel('explorer')
+    })
+  }, [handleSelectFile, focusExplorerSection, editor.replaceContent])
+
   useEffect(() => {
     const leazy = getLeazy()
     if (!leazy) return
@@ -594,32 +875,30 @@ export function AppShell() {
   const handleOpenWorkspaceByPath = useCallback(async (path: string) => {
     const leazy = getLeazy()
     if (!leazy) return
-    const res = await leazy.fs.stat({ path })
+    const res = await leazy.workspace.inspect({ path })
     if (!res.ok) {
       setError(res.error.message)
       return
     }
     if (res.data.type === 'directory') {
-      const wsRes = await leazy.workspace.open({ path })
-      if (wsRes.ok && wsRes.data) {
-        setWorkspace(wsRes.data)
-        setSelectedPath(null)
-        setStatus(`工作区：${wsRes.data.name}`)
-        setActivePanel('workflow')
+      if (!workspace) {
+        await openWorkspaceDirect(res.data.path)
+      } else {
+        setPendingWorkspace({ path: res.data.path, name: res.data.name })
       }
     } else {
       const entry: DirEntry = {
-        name: path.split(/[/\\]/).pop() ?? path,
-        path,
-        type: 'file',
+        name: res.data.name,
+        path: res.data.path,
+        type: res.data.type,
         size: 0,
         mtime: Date.now(),
-        hidden: false,
+        hidden: res.data.name.startsWith('.'),
       }
       handleSelectFile(entry)
       setActivePanel('explorer')
     }
-  }, [handleSelectFile])
+  }, [handleSelectFile, workspace, openWorkspaceDirect])
 
   useEffect(() => {
     const leazy = getLeazy()
@@ -650,7 +929,10 @@ const activeTab = editor.activeTab
       <div className="flex min-h-0 flex-1">
         <ActivityBar active={activePanel} onChange={handleActivityChange} />
 
-        <aside className="flex min-h-0 w-72 shrink-0 flex-col overflow-hidden border-r border-line-subtle bg-bg-panel">
+        <aside
+          className="flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-line-subtle bg-bg-panel"
+          style={{ width: sidebarWidth }}
+        >
           {activePanel === 'explorer' && (
             <div className="flex min-h-0 flex-1 flex-col">
               <SidebarGroup
@@ -674,12 +956,14 @@ const activeTab = editor.activeTab
                 {workspace ? (
                   <FileTree
                     nodes={visibleNodes}
+                    loading={rootLoading}
                     activePath={selectedPath}
                     onSelectFile={handleSelectFile}
                     onToggleDir={toggleDir}
                     onRefreshDir={refreshDir}
                     onError={setError}
                     onOpenFolder={openFolderTab}
+                    onCreateFile={handleNewFile}
                   />
                 ) : (
                   <p className="px-3 py-3 text-[11px] text-fg-muted">点击「打开工作区」开始</p>
@@ -693,6 +977,7 @@ const activeTab = editor.activeTab
                 collapsed={explorerSections.outline}
                 onToggle={() => toggleExplorerSection('outline')}
                 maxHeight={200}
+                onDetach={() => handlePopoutPanel('outline')}
                 actions={
                   <button type="button" onClick={() => handlePopoutPanel('outline')} title="弹出窗口" className="icon-btn"><Icon name="popout" size={14} /></button>
                 }
@@ -715,6 +1000,7 @@ const activeTab = editor.activeTab
                 collapsed={explorerSections.timeline}
                 onToggle={() => toggleExplorerSection('timeline')}
                 maxHeight={200}
+                onDetach={() => handlePopoutPanel('timeline')}
                 actions={
                   <button type="button" onClick={() => handlePopoutPanel('timeline')} title="弹出窗口" className="icon-btn"><Icon name="popout" size={14} /></button>
                 }
@@ -732,7 +1018,7 @@ const activeTab = editor.activeTab
           {activePanel === 'search' && (
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line-subtle px-2.5">
-                <span className="eyebrow flex-1 truncate">查找</span>
+                <span className="eyebrow flex-1 cursor-move select-none truncate" {...searchDetach} title="拖出窗口可弹出">查找</span>
                 <button type="button" onClick={() => setSearchClearTick((t) => t + 1)} title="清空搜索" className="icon-btn"><Icon name="x" size={13} /></button>
                 <button type="button" onClick={() => handlePopoutPanel('search')} title="弹出窗口" className="icon-btn"><Icon name="popout" size={13} /></button>
               </div>
@@ -755,7 +1041,7 @@ const activeTab = editor.activeTab
           {activePanel === 'workflow' && (
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line-subtle px-2.5">
-                <span className="eyebrow flex-1 truncate">工作流</span>
+                <span className="eyebrow flex-1 cursor-move select-none truncate" {...workflowDetach} title="拖出窗口可弹出">工作流</span>
                 <button type="button" onClick={() => void handleCreateWorkflow()} title="新建工作流" className="btn btn-ghost h-6 gap-1 px-1.5 text-[11px]">
                   <Icon name="file-plus" size={12} />
                   新建
@@ -788,6 +1074,27 @@ const activeTab = editor.activeTab
             </div>
           )}
         </aside>
+
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整侧栏宽度"
+          aria-valuenow={sidebarWidth}
+          aria-valuemin={SIDEBAR_MIN_WIDTH}
+          aria-valuemax={SIDEBAR_MAX_WIDTH}
+          tabIndex={0}
+          title="拖拽调整宽度，双击重置"
+          onPointerDown={startSidebarResize}
+          onKeyDown={handleSidebarResizeKey}
+          onDoubleClick={resetSidebarWidth}
+          className="group relative z-10 -ml-[3px] w-[6px] shrink-0 cursor-col-resize touch-none select-none"
+        >
+          <span
+            className={`absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors duration-100 ${
+              sidebarResizing ? 'bg-accent' : 'bg-transparent group-hover:bg-accent'
+            }`}
+          />
+        </div>
 
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-editor">
           {!bridgeReady ? (
@@ -853,27 +1160,31 @@ const activeTab = editor.activeTab
                     : undefined
                 }
               />
+              {activeTab && activeTab.kind !== 'history' && (
+                <Breadcrumbs
+                  path={activeTab.path}
+                  name={activeTab.name}
+                  kind={
+                    activeTab.kind === 'workflow'
+                      ? 'workflow'
+                      : activeTab.kind === 'folder'
+                        ? 'folder'
+                        : 'file'
+                  }
+                  workspacePath={workspace?.path ?? null}
+                  workspaceName={workspace?.name ?? null}
+                  onOpenFolder={(path, name) => editor.openFolder({ path, name })}
+                />
+              )}
               <div className="min-h-0 flex-1">
                 {!activeTab ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-line-subtle bg-bg-panel text-fg-subtle">
-                      <Icon name="file" size={24} />
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-[13px] font-medium text-fg">还没有打开的内容</p>
-                      <p className="text-[11px] text-fg-subtle">
-                        从左侧资源管理器选择文件，或打开一个工作流
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-fg-subtle">
-                      <span className="kbd">Ctrl</span>
-                      <span>+</span>
-                      <span className="kbd">Shift</span>
-                      <span>+</span>
-                      <span className="kbd">P</span>
-                      <span className="ml-1">命令面板</span>
-                    </div>
-                  </div>
+                  <EmptyState
+                    className="h-full"
+                    message="打开一个文件开始"
+                    actionLabel="打开文件"
+                    onAction={() => void handleOpenFile()}
+                    shortcut="Ctrl+Shift+O"
+                  />
                 ) : activeTab.kind === 'workflow' && activeTab.workflow ? (
                   <WorkflowTabView
                     tab={activeTab}
@@ -925,8 +1236,8 @@ const activeTab = editor.activeTab
                 ) : (
                   <EditorPane
                     tab={activeTab}
-                    onContentChange={editor.updateContent}
-                    onSave={() => void editor.saveActive()}
+                    onContentChange={handleEditorContentChange}
+                    onSave={() => void saveActiveWithSync()}
                     themePreset={themePreset}
                     jumpRequest={jumpRequest}
                   />
@@ -974,6 +1285,10 @@ const activeTab = editor.activeTab
               onClose={() => setShowSettings(false)}
               themePreset={themePreset}
               onThemePresetChange={setThemePreset}
+              accentColor={accentColor}
+              onAccentColorChange={setAccentColor}
+              iconTheme={iconTheme}
+              onIconThemeChange={setIconTheme}
             />
           )}
 
@@ -982,6 +1297,27 @@ const activeTab = editor.activeTab
             commands={paletteCommands}
             onClose={() => setPaletteOpen(false)}
           />
+
+          {pendingWorkspace && (
+            <WorkspaceOpenDialog
+              name={pendingWorkspace.name}
+              path={pendingWorkspace.path}
+              onCancel={() => {
+                setPendingWorkspace(null)
+                setStatus('已取消')
+              }}
+              onOpenCurrent={() => {
+                const target = pendingWorkspace
+                setPendingWorkspace(null)
+                void openWorkspaceDirect(target.path)
+              }}
+              onOpenNew={() => {
+                const target = pendingWorkspace
+                setPendingWorkspace(null)
+                void handleOpenWorkspaceInNewWindow(target.path)
+              }}
+            />
+          )}
         </main>
       </div>
 

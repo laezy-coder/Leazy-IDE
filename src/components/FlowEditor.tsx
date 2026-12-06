@@ -345,7 +345,7 @@ export function FlowEditor({
 
       {confirmLeave && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-overlay backdrop-blur-[2px]">
-          <div className="animate-pop w-80 rounded-xl border border-line bg-bg-panel p-5 shadow-float">
+          <div className="animate-modal w-80 rounded-xl border border-line bg-bg-panel p-5 shadow-float">
             <p className="text-[13px] font-semibold text-fg">当前流程有未保存的改动</p>
             <p className="mt-1 text-[11px] leading-relaxed text-fg-muted">返回概览将丢弃这些改动。</p>
             <div className="mt-4 flex justify-end gap-2">

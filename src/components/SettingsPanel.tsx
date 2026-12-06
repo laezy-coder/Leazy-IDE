@@ -1,8 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getLeazy } from '@/lib/leazy'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { THEME_PRESETS, type ThemePresetId } from '@/lib/theme-presets'
+import { ACCENT_SWATCHES, isLightAccent } from '@/lib/accent-color'
+import { ICON_THEMES, type IconTheme } from '@/lib/icon-theme'
 import { Icon } from './Icon'
 
 interface SettingsPanelProps {
@@ -10,6 +13,10 @@ interface SettingsPanelProps {
   onSettingsChange?: (settings: Record<string, string>) => void
   themePreset: ThemePresetId
   onThemePresetChange: (preset: ThemePresetId) => void
+  accentColor: string | null
+  onAccentColorChange: (hex: string | null) => void
+  iconTheme: IconTheme
+  onIconThemeChange: (theme: IconTheme) => void
 }
 
 interface EditorSettings {
@@ -33,8 +40,14 @@ export function SettingsPanel({
   onSettingsChange,
   themePreset,
   onThemePresetChange,
+  accentColor,
+  onAccentColorChange,
+  iconTheme,
+  onIconThemeChange,
 }: SettingsPanelProps) {
   const [settings, setSettings] = useState<EditorSettings>(DEFAULTS)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(panelRef, true)
 
   useEffect(() => {
     const leazy = getLeazy()
@@ -71,14 +84,28 @@ export function SettingsPanel({
     void update(keyMap[field], value)
   }, [update])
 
+  const presetAccent =
+    THEME_PRESETS.find((preset) => preset.id === themePreset)?.swatches[2] ?? '#d97757'
+
   return (
     <div
       className="absolute inset-0 z-40 flex items-center justify-center bg-overlay p-3 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="animate-pop max-h-[86%] w-[560px] max-w-[92%] overflow-auto rounded-xl border border-line bg-bg-panel shadow-float"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="设置"
+        tabIndex={-1}
+        className="animate-modal max-h-[86%] w-[560px] max-w-[92%] overflow-auto rounded-xl border border-line bg-bg-panel shadow-float"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            onClose()
+          }
+        }}
       >
         <div className="flex h-14 items-center justify-between border-b border-line-subtle px-6">
           <div>
@@ -104,7 +131,7 @@ export function SettingsPanel({
                     key={preset.id}
                     type="button"
                     onClick={() => onThemePresetChange(preset.id)}
-                    className={`flex flex-col gap-2 rounded-lg border p-3 text-left transition duration-150 ease-out ${
+                    className={`flex flex-col gap-2 rounded-lg border p-3 text-left transition duration-[var(--dur-2)] ease-out ${
                       active
                         ? 'border-accent bg-accent-soft'
                         : 'border-line-subtle bg-bg-base hover:border-line hover:bg-bg-hover'
@@ -136,6 +163,107 @@ export function SettingsPanel({
                   </button>
                 )
               })}
+            </div>
+          </section>
+
+          <section>
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <h3 className="eyebrow">强调色与图标</h3>
+              <span className="text-[10.5px] text-fg-subtle">叠加在当前主题之上</span>
+            </div>
+
+            <div className="space-y-4 rounded-lg border border-line-subtle bg-bg-base p-3.5">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[13px] text-fg">强调色</span>
+                  <div className="flex items-center gap-2">
+                    <label
+                      className="relative h-7 w-7 cursor-pointer overflow-hidden rounded-md border border-line"
+                      title="自定义颜色"
+                    >
+                      <span
+                        className="absolute inset-0"
+                        style={{ backgroundColor: accentColor ?? presetAccent }}
+                      />
+                      <input
+                        type="color"
+                        value={accentColor ?? presetAccent}
+                        onChange={(e) => onAccentColorChange(e.target.value)}
+                        aria-label="自定义强调色"
+                        className="absolute inset-0 cursor-pointer opacity-0"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => onAccentColorChange(null)}
+                      disabled={!accentColor}
+                      className="btn h-7 px-2 text-[11px]"
+                    >
+                      跟随主题
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {ACCENT_SWATCHES.map((color) => {
+                    const active = accentColor === color
+                    return (
+                      <button
+                        key={color}
+                        type="button"
+                        onClick={() => onAccentColorChange(color)}
+                        aria-label={`使用强调色 ${color}`}
+                        aria-pressed={active}
+                        className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform duration-[var(--dur-1)] hover:scale-110 ${
+                          active ? 'border-fg' : 'border-line'
+                        }`}
+                        style={{ backgroundColor: color }}
+                      >
+                        {active && (
+                          <Icon
+                            name="check"
+                            size={11}
+                            className={isLightAccent(color) ? 'text-[#10151c]' : 'text-white'}
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-line-subtle pt-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[13px] text-fg">文件图标</span>
+                  <div
+                    role="radiogroup"
+                    aria-label="图标主题"
+                    className="flex items-center gap-0.5 rounded-md border border-line bg-bg-elevated p-0.5"
+                  >
+                    {ICON_THEMES.map((item) => {
+                      const active = item.id === iconTheme
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onIconThemeChange(item.id)}
+                          className={`rounded px-2.5 py-1 text-[11px] transition-colors duration-[var(--dur-1)] ${
+                            active
+                              ? 'bg-accent-soft font-medium text-fg'
+                              : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <p className="mt-1.5 text-[10.5px] text-fg-subtle">
+                  {ICON_THEMES.find((item) => item.id === iconTheme)?.description}
+                </p>
+              </div>
             </div>
           </section>
 
@@ -229,12 +357,12 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
       role="switch"
       aria-checked={value}
       onClick={() => onChange(!value)}
-      className={`relative h-5 w-9 rounded-full transition-colors duration-150 ${
+      className={`relative h-5 w-9 rounded-full transition-colors duration-[var(--dur-1)] ${
         value ? 'bg-accent' : 'bg-bg-active'
       }`}
     >
       <span
-        className={`absolute left-0 top-0.5 h-4 w-4 rounded-full shadow-sm transition-transform duration-150 ${
+        className={`absolute left-0 top-0.5 h-4 w-4 rounded-full shadow-sm transition-transform duration-[var(--dur-1)] ${
           value ? 'translate-x-[18px] bg-accent-fg' : 'translate-x-0.5 bg-fg-muted'
         }`}
       />

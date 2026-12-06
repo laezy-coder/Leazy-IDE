@@ -1,4 +1,5 @@
-import { dialog, ipcMain, shell, type BrowserWindow, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron'
+import { join } from 'node:path'
 import { CH, EV } from '@shared/channels'
 import { ok, fail } from '@shared/errors'
 import * as workspace from '../services/workspace.service'
@@ -9,12 +10,22 @@ import * as search from '../services/search.service'
 import * as everything from '../services/everything.service'
 import * as git from '../services/git.service'
 import * as terminal from '../services/terminal.service'
-import { createPanelWindow, getPanelConfig } from '../window'
+import * as docSync from '../services/doc-sync.service'
+import {
+  createMainWindow,
+  createPanelWindow,
+  getPanelConfig,
+  resolvePanelOwnerWindow,
+} from '../window'
+
+function senderWindow(e: IpcMainInvokeEvent): BrowserWindow | null {
+  return BrowserWindow.fromWebContents(e.sender)
+}
 
 /**
  * 注册所有 IPC handler。入参在主进程侧做最小校验，越界路径由各 service 负责拦截。
  */
-export function registerIpc(getWindow: () => BrowserWindow | null): void {
+export function registerIpc(): void {
   ipcMain.handle(CH.app.ping, async () => ok('pong'))
   ipcMain.handle(CH.app.showInFolder, async (_e, input: { path: string }) => {
     shell.showItemInFolder(input.path)
@@ -32,8 +43,8 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     if (err) return fail('E_INTERNAL', err)
     return ok(undefined)
   })
-  ipcMain.handle(CH.app.pickEverything, async () => {
-    const win = getWindow()
+  ipcMain.handle(CH.app.pickEverything, async (e) => {
+    const win = senderWindow(e)
     const options: OpenDialogOptions = {
       title: '选择 Everything 可执行文件',
       buttonLabel: '选择',
@@ -54,22 +65,35 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   )
 
   // workspace
-  ipcMain.handle(CH.workspace.open, async (_e, input: { path?: string } | undefined) => {
-    const res = await workspace.openWorkspace(getWindow(), input ?? {})
+  ipcMain.handle(CH.workspace.pick, async (e) => workspace.pickWorkspace(senderWindow(e)))
+  ipcMain.handle(CH.workspace.inspect, async (_e, input: { path: string }) => workspace.inspectPath(input))
+  ipcMain.handle(CH.workspace.open, async (e, input: { path?: string } | undefined) => {
+    const res = await workspace.openWorkspace(senderWindow(e), input ?? {}, e.sender.id)
     if (res.ok && res.data) {
-      watcher.startWatching(res.data.id, res.data.path, getWindow)
+      watcher.startWatching(res.data.id, res.data.path, e.sender.id)
     }
     return res
   })
-  ipcMain.handle(CH.workspace.list, async () => workspace.listWorkspaces())
-  ipcMain.handle(CH.workspace.openFile, async () => workspace.openSingleFile(getWindow()))
-  ipcMain.handle(CH.workspace.close, async (_e, input: { id: string }) => {
-    watcher.stopWatching(input.id)
-    return workspace.closeWorkspace(input)
+  ipcMain.handle(CH.workspace.openInNewWindow, async (e, input: { path: string }) => {
+    const res = await workspace.openWorkspace(senderWindow(e), { path: input.path })
+    if (!res.ok) return fail(res.error.code, res.error.message)
+    if (!res.data) return fail('E_NOT_FOUND', '目录不存在或无法访问')
+    try {
+      createMainWindow({ workspacePath: res.data.path })
+    } catch (err) {
+      return fail('E_INTERNAL', err instanceof Error ? err.message : String(err))
+    }
+    return ok(undefined)
   })
-  ipcMain.handle(CH.workspace.forget, async (_e, input: { id: string }) => {
-    watcher.stopWatching(input.id)
-    return workspace.forgetWorkspace(input)
+  ipcMain.handle(CH.workspace.list, async () => workspace.listWorkspaces())
+  ipcMain.handle(CH.workspace.openFile, async (e) => workspace.openSingleFile(senderWindow(e)))
+  ipcMain.handle(CH.workspace.close, async (e, input: { id: string }) => {
+    watcher.stopWatching(input.id, e.sender.id)
+    return workspace.closeWorkspace(input, e.sender.id)
+  })
+  ipcMain.handle(CH.workspace.forget, async (e, input: { id: string }) => {
+    watcher.stopWatching(input.id, e.sender.id)
+    return workspace.forgetWorkspace(input, e.sender.id)
   })
 
   // fs
@@ -93,6 +117,29 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle(CH.fs.move, async (_e, input: { from: string; toDir: string }) => fs.move(input))
   ipcMain.handle(CH.fs.copy, async (_e, input: { from: string; toDir: string }) => fs.copy(input))
   ipcMain.handle(CH.fs.delete, async (_e, input: { path: string }) => fs.remove(input))
+  ipcMain.handle(CH.fs.deleteMany, async (_e, input: { paths: string[] }) => fs.removeMany(input))
+  ipcMain.handle(CH.fs.restore, async (_e, input: { undoId: string }) => fs.restore(input))
+  ipcMain.handle(CH.fs.pickDirectory, async (e, input?: { defaultPath?: string }) => {
+    const win = senderWindow(e)
+    const options: OpenDialogOptions = {
+      title: '移动到…',
+      buttonLabel: '移动到此文件夹',
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: input?.defaultPath,
+    }
+    const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    if (res.canceled || res.filePaths.length === 0) return ok(null)
+    return ok(res.filePaths[0])
+  })
+  ipcMain.on(CH.fs.startDrag, (e, input: { paths?: string[] }) => {
+    const paths = (input?.paths ?? []).filter(
+      (path): path is string => typeof path === 'string' && workspace.isPathAuthorized(path),
+    )
+    if (paths.length === 0) return
+    let icon = nativeImage.createFromPath(join(app.getAppPath(), 'resources', 'icon.png'))
+    if (icon.isEmpty()) icon = nativeImage.createEmpty()
+    e.sender.startDrag({ file: paths[0], files: paths, icon })
+  })
   ipcMain.handle(CH.fs.readImage, async (_e, input: { path: string }) => fs.readImage(input))
   ipcMain.handle(CH.fs.readDataUrl, async (_e, input: { path: string; maxBytes?: number }) =>
     fs.readDataUrl(input),
@@ -116,46 +163,85 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   )
 
   // window controls
-  ipcMain.handle(CH.window.minimize, async () => {
-    const win = getWindow()
+  ipcMain.handle(CH.window.minimize, async (e) => {
+    const win = senderWindow(e)
     if (win && !win.isDestroyed()) win.minimize()
     return ok(undefined)
   })
-  ipcMain.handle(CH.window.toggleMaximize, async () => {
-    const win = getWindow()
+  ipcMain.handle(CH.window.toggleMaximize, async (e) => {
+    const win = senderWindow(e)
     if (win && !win.isDestroyed()) {
       if (win.isMaximized()) win.unmaximize()
       else win.maximize()
     }
     return ok(undefined)
   })
-  ipcMain.handle(CH.window.close, async () => {
-    const win = getWindow()
+  ipcMain.handle(CH.window.close, async (e) => {
+    const win = senderWindow(e)
     if (win && !win.isDestroyed()) win.close()
     return ok(undefined)
   })
-  ipcMain.handle(CH.window.isMaximized, async () => {
-    const win = getWindow()
+  ipcMain.handle(CH.window.isMaximized, async (e) => {
+    const win = senderWindow(e)
     return ok(win ? win.isMaximized() : false)
+  })
+  ipcMain.handle(CH.window.isCursorOutside, async (e) => {
+    const win = senderWindow(e)
+    if (!win || win.isDestroyed()) return ok(true)
+    const point = screen.getCursorScreenPoint()
+    const bounds = win.getBounds()
+    return ok(
+      point.x < bounds.x ||
+        point.y < bounds.y ||
+        point.x > bounds.x + bounds.width ||
+        point.y > bounds.y + bounds.height,
+    )
+  })
+
+  // document sync
+  ipcMain.handle(CH.doc.publish, async (e, input: { path: string; content: string; dirty: boolean }) => {
+    docSync.publishDoc(e.sender.id, input)
+    return ok(undefined)
+  })
+  ipcMain.handle(CH.doc.get, async (_e, input: { path: string }) => {
+    return ok(docSync.getDocSnapshot(input.path))
   })
 
   // panel windows
-  ipcMain.handle(CH.panel.create, async (_e, input: {
+  ipcMain.handle(CH.panel.create, async (e, input: {
     type: import('@shared/ipc.types').PanelType
     workspacePath?: string
     workspaceName?: string
     filePath?: string
     fileName?: string
   }) => {
-    createPanelWindow(input)
+    try {
+      await createPanelWindow(input, senderWindow(e))
+    } catch (err) {
+      return fail('E_INTERNAL', err instanceof Error ? err.message : String(err))
+    }
     return ok(undefined)
   })
   ipcMain.handle(CH.panel.getConfig, async (e) => {
     return ok(getPanelConfig(e.sender.id))
   })
-  ipcMain.handle(CH.panel.openInMain, async (_e, path: string) => {
-    const win = getWindow()
-    if (win && !win.isDestroyed()) win.webContents.send(EV.panelOpenInMain, path)
+  ipcMain.handle(CH.panel.openInMain, async (e, path: string) => {
+    const win = resolvePanelOwnerWindow(e.sender.id)
+    if (!win || win.isDestroyed()) return fail('E_NOT_FOUND', '找不到所属主窗口')
+    win.webContents.send(EV.panelOpenInMain, path)
+    return ok(undefined)
+  })
+  ipcMain.handle(CH.panel.merge, async (e) => {
+    const config = getPanelConfig(e.sender.id)
+    if (!config) return fail('E_NOT_FOUND', '面板信息已丢失')
+    const owner = resolvePanelOwnerWindow(e.sender.id)
+    if (!owner || owner.isDestroyed()) return fail('E_NOT_FOUND', '找不到所属主窗口')
+    if (owner.isMinimized()) owner.restore()
+    owner.show()
+    owner.focus()
+    owner.webContents.send(EV.panelMerge, config)
+    const panelWindow = senderWindow(e)
+    if (panelWindow && !panelWindow.isDestroyed()) panelWindow.close()
     return ok(undefined)
   })
 
@@ -196,9 +282,10 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   )
 
   // terminal
-  ipcMain.handle(CH.terminal.create, async (_e, input: { cwd: string }) =>
-    terminal.createTerminal(getWindow, input),
-  )
+  ipcMain.handle(CH.terminal.create, async (e, input: { cwd: string }) => {
+    const win = senderWindow(e)
+    return terminal.createTerminal(() => (win && !win.isDestroyed() ? win : null), input)
+  })
   ipcMain.handle(CH.terminal.write, async (_e, input: { sessionId: string; data: string }) =>
     terminal.writeTerminal(input),
   )

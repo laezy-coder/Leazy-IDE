@@ -1,9 +1,9 @@
-import { app, BrowserWindow, net, protocol } from 'electron'
+import { app, net, protocol } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { EV } from '@shared/channels'
-import { createMainWindow } from './window'
+import { createMainWindow, getActiveMainWindow, hasMainWindows } from './window'
 import { registerIpc } from './ipc/registry'
 import { setupMenu } from './menu'
 import { initPersistence, isDegraded } from './services/persistence.service'
@@ -90,8 +90,6 @@ function registerMediaProtocol(): void {
   })
 }
 
-let mainWindow: BrowserWindow | null = null
-
 function parseOpenArg(argv: string[]): string | null {
   const idx = argv.indexOf('--open')
   if (idx === -1 || idx + 1 >= argv.length) return null
@@ -99,13 +97,17 @@ function parseOpenArg(argv: string[]): string | null {
 }
 
 function sendOpenPath(path: string): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  mainWindow.webContents.once('did-finish-load', () => {
-    mainWindow?.webContents.send(EV.openPath, path)
-  })
-  if (mainWindow.webContents.isLoading()) return
-  mainWindow.webContents.send(EV.openPath, path)
+  const win = getActiveMainWindow()
+  if (!win || win.isDestroyed()) return
+  const send = (): void => {
+    if (!win.isDestroyed()) win.webContents.send(EV.openPath, path)
+  }
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send)
+  else send()
 }
+
+// Windows 任务栏按应用分组：主窗口与其面板子窗口共用同一个图标。
+if (process.platform === 'win32') app.setAppUserModelId('com.leazy.ide')
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -113,16 +115,17 @@ if (!gotLock) {
 } else {
   app.on('second-instance', (_e, argv) => {
     const openPath = parseOpenArg(argv)
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore()
-      mainWindow.focus()
-      if (openPath) {
-        if (mainWindow.webContents.isLoading()) {
-          mainWindow.webContents.once('did-finish-load', () => mainWindow?.webContents.send(EV.openPath, openPath))
-        } else {
-          mainWindow.webContents.send(EV.openPath, openPath)
-        }
+    let win = getActiveMainWindow()
+    if (!win) win = createMainWindow()
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    if (openPath) {
+      const send = (): void => {
+        if (!win.isDestroyed()) win.webContents.send(EV.openPath, openPath)
       }
+      if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send)
+      else send()
     }
   })
 
@@ -145,11 +148,11 @@ if (!gotLock) {
         app.quit()
         return
       }
-      registerIpc(() => mainWindow)
-      setupMenu(() => mainWindow)
+      registerIpc()
+      setupMenu(() => getActiveMainWindow())
       registerMediaProtocol()
-      mainWindow = createMainWindow()
-      createTray(() => mainWindow)
+      createMainWindow()
+      createTray(() => getActiveMainWindow())
 
       setImmediate(() => {
         try { registerShellMenu() } catch { /* registry write may fail without admin rights */ }
@@ -159,8 +162,8 @@ if (!gotLock) {
       if (openPath) sendOpenPath(openPath)
 
       app.on('activate', () => {
-        if (BrowserWindow.getAllWindows().length === 0) {
-          mainWindow = createMainWindow()
+        if (!hasMainWindows()) {
+          createMainWindow()
         }
       })
     } catch (err) {

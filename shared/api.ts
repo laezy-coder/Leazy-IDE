@@ -1,7 +1,9 @@
 // 渲染层可见的 API 契约（由 preload 实现并暴露到 window.leazy）。
 import type {
   AppCommand,
+  BatchTrashResult,
   DirEntry,
+  DocSnapshot,
   FileHistoryItem,
   GitBranches,
   GitCommit,
@@ -12,10 +14,12 @@ import type {
   ReadTextResult,
   ReplaceQuery,
   ReplaceResult,
+  RestoreResult,
   SearchProgress,
   SearchQuery,
   TerminalDataEvent,
   TerminalExitEvent,
+  TrashResult,
   WatcherBatch,
   WorkspaceHistoryItem,
   WorkspaceMeta,
@@ -35,7 +39,13 @@ export interface LeazyApi {
     startEverything(input: { path?: string }): Promise<IpcResult<void>>
   }
   workspace: {
+    /** 弹出目录选择框，只返回路径，不打开工作区。 */
+    pick(): Promise<IpcResult<string | null>>
+    /** 判断路径是目录还是文件，用于决定“打开工作区”还是“打开文件”，不做授权。 */
+    inspect(input: { path: string }): Promise<IpcResult<{ path: string; name: string; type: 'directory' | 'file' | 'other' }>>
     open(input: { path?: string }): Promise<IpcResult<WorkspaceMeta | null>>
+    /** 在一个新窗口中打开指定工作区，当前窗口保持不变。 */
+    openInNewWindow(input: { path: string }): Promise<IpcResult<void>>
     openFile(): Promise<IpcResult<string | null>>
     list(): Promise<IpcResult<WorkspaceMeta[]>>
     close(input: { id: string }): Promise<IpcResult<void>>
@@ -51,7 +61,14 @@ export interface LeazyApi {
     rename(input: { path: string; newName: string }): Promise<IpcResult<DirEntry>>
     move(input: { from: string; toDir: string }): Promise<IpcResult<DirEntry>>
     copy(input: { from: string; toDir: string }): Promise<IpcResult<DirEntry>>
-    delete(input: { path: string }): Promise<IpcResult<void>>
+    delete(input: { path: string }): Promise<IpcResult<TrashResult>>
+    /** 批量删除：一次撤销记录可整体恢复。 */
+    deleteMany(input: { paths: string[] }): Promise<IpcResult<BatchTrashResult>>
+    restore(input: { undoId: string }): Promise<IpcResult<RestoreResult>>
+    /** 弹出目录选择框，返回移动目标。 */
+    pickDirectory(input?: { defaultPath?: string }): Promise<IpcResult<string | null>>
+    /** 触发原生文件拖放，支持把文件/文件夹拖到资源管理器。 */
+    startDrag(paths: string[]): void
     readImage(input: { path: string }): Promise<IpcResult<{ dataUrl: string; mime: string; size: number }>>
     readDataUrl(input: { path: string; maxBytes?: number }): Promise<IpcResult<{ dataUrl: string; mime: string; size: number }>>
   }
@@ -69,11 +86,21 @@ export interface LeazyApi {
     toggleMaximize(): Promise<IpcResult<void>>
     close(): Promise<IpcResult<void>>
     isMaximized(): Promise<IpcResult<boolean>>
+    /** 光标是否已离开本窗口（拖拽分离用）。 */
+    isCursorOutside(): Promise<IpcResult<boolean>>
+  }
+  doc: {
+    /** 发布文档最新内容，主进程转发给其他窗口。 */
+    publish(input: { path: string; content: string; dirty: boolean }): Promise<IpcResult<void>>
+    /** 读取其他窗口留下的未保存快照。 */
+    get(input: { path: string }): Promise<IpcResult<DocSnapshot | null>>
   }
   panel: {
     create(input: { type: PanelType; workspacePath?: string; workspaceName?: string; filePath?: string; fileName?: string }): Promise<IpcResult<void>>
     getConfig(): Promise<IpcResult<PanelConfig | null>>
     openInMain(path: string): Promise<IpcResult<void>>
+    /** 把当前面板窗口合并回所属主窗口。 */
+    merge(): Promise<IpcResult<void>>
   }
   history: {
     workspaces(): Promise<IpcResult<WorkspaceHistoryItem[]>>
@@ -104,6 +131,8 @@ export interface LeazyApi {
     onWindowMaximize(cb: () => void): () => void
     onWindowUnmaximize(cb: () => void): () => void
     onPanelOpenInMain(cb: (path: string) => void): () => void
+    onPanelMerge(cb: (config: PanelConfig) => void): () => void
+    onDocUpdated(cb: (snapshot: DocSnapshot) => void): () => void
     onOpenPath(cb: (path: string) => void): () => void
     onTerminalData(cb: (payload: TerminalDataEvent) => void): () => void
     onTerminalExit(cb: (payload: TerminalExitEvent) => void): () => void
