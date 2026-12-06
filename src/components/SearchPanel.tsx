@@ -43,7 +43,7 @@ export function SearchPanel({
   const [results, setResults] = useState<SearchResultItem[]>([])
   const [scanned, setScanned] = useState(0)
   const [searching, setSearching] = useState(false)
-  const [engine, setEngine] = useState<'everything' | 'filesystem' | null>(null)
+  const [engine, setEngine] = useState<'everything' | 'filesystem' | 'index' | null>(null)
   const [engineHint, setEngineHint] = useState<EngineHint | null>(null)
   const [everythingPath, setEverythingPath] = useState<string | null>(null)
   const [cliInstalling, setCliInstalling] = useState(false)
@@ -494,7 +494,11 @@ export function SearchPanel({
                   engine === 'everything' ? 'Everything 索引' : `已扫描 ${scanned} 个文件`
                 }`
               : `${results.length} 个文件 · ${totalMatches} 处匹配 · ${
-                  engine === 'everything' ? 'Everything 索引' : `已扫描 ${scanned} 个文件`
+                  engine === 'index'
+                    ? `内容索引 · ${scanned} 个文件`
+                    : engine === 'everything'
+                      ? 'Everything 索引'
+                      : `已扫描 ${scanned} 个文件`
                 }`
             : pattern.trim()
               ? '无匹配结果'

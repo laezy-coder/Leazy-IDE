@@ -17,6 +17,7 @@ interface SettingsPanelProps {
   onAccentColorChange: (hex: string | null) => void
   iconTheme: IconTheme
   onIconThemeChange: (theme: IconTheme) => void
+  onOpenApiKey: () => void
 }
 
 interface EditorSettings {
@@ -44,6 +45,7 @@ export function SettingsPanel({
   onAccentColorChange,
   iconTheme,
   onIconThemeChange,
+  onOpenApiKey,
 }: SettingsPanelProps) {
   const [settings, setSettings] = useState<EditorSettings>(DEFAULTS)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -316,6 +318,21 @@ export function SettingsPanel({
               <SettingRow label="显示隐藏文件">
                 <Toggle value={settings.showHidden === 'true'} onChange={(v) => setField('showHidden', String(v))} />
               </SettingRow>
+            </div>
+          </section>
+
+          <section>
+            <h3 className="eyebrow mb-3">模型接入</h3>
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-line-subtle bg-bg-base p-3.5">
+              <div className="min-w-0">
+                <p className="text-[13px] text-fg">API Key</p>
+                <p className="mt-0.5 text-[10.5px] text-fg-subtle">
+                  仅保存在本机，使用系统安全存储加密，不会写入项目目录。
+                </p>
+              </div>
+              <button type="button" onClick={onOpenApiKey} className="btn shrink-0">
+                配置…
+              </button>
             </div>
           </section>
 

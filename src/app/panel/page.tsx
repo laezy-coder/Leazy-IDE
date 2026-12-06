@@ -104,9 +104,9 @@ function PanelContent() {
     })
   }, [config?.filePath, config?.type])
 
-  const handleOpenInMain = useCallback((path: string) => {
+  const handleOpenInMain = useCallback((path: string, line?: number) => {
     const leazy = getLeazy()
-    if (leazy) void leazy.panel.openInMain(path)
+    if (leazy) void leazy.panel.openInMain({ path, line })
   }, [])
 
   const handleEditorChange = useCallback((content: string) => {

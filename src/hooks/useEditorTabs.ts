@@ -7,12 +7,19 @@ import { getLeazy } from '@/lib/leazy'
 
 type PreviewType = 'none' | 'image' | 'markdown' | 'pdf' | 'video' | 'audio' | 'office'
 
-type TabKind = 'file' | 'folder' | 'workflow' | 'history'
+type TabKind = 'file' | 'folder' | 'workflow' | 'history' | 'diff'
 
 interface WorkflowTabMeta {
   subWorkspacePath: string
   graph: FlowGraph
   hasWorkflowFile: boolean
+}
+
+export interface DiffTabMeta {
+  leftPath: string
+  rightPath: string
+  leftName: string
+  rightName: string
 }
 
 export interface EditorTab {
@@ -28,6 +35,8 @@ export interface EditorTab {
   previewType: PreviewType
   /** 工作流标签携带的流程元信息。 */
   workflow?: WorkflowTabMeta
+  /** 文件比较标签携带的左右文件元信息。 */
+  diff?: DiffTabMeta
 }
 
 /** 统一标签 id：同一类型 + 同一路径复用标签。 */
@@ -248,6 +257,27 @@ export function useEditorTabs() {
     setActiveId(id)
   }, [])
 
+  const openDiff = useCallback((meta: DiffTabMeta) => {
+    const id = tabId('diff', `${meta.leftPath}\u0000${meta.rightPath}`)
+    setTabs((prev) => {
+      if (prev.some((t) => t.id === id)) return prev
+      return [
+        ...prev,
+        {
+          ...baseTab({
+            id,
+            kind: 'diff',
+            path: `${meta.leftPath}\u0000${meta.rightPath}`,
+            name: `${meta.leftName} ↔ ${meta.rightName}`,
+          }),
+          readOnly: true,
+          diff: meta,
+        },
+      ]
+    })
+    setActiveId(id)
+  }, [])
+
   const closeTab = useCallback((id: string) => {
     setTabs((prev) => {
       const next = prev.filter((t) => t.id !== id)
@@ -351,6 +381,7 @@ export function useEditorTabs() {
     setWorkflowState,
     setTabDirty,
     openHistory,
+    openDiff,
     closeTab,
     closeActive,
     updateContent,

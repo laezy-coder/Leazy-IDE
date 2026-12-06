@@ -1,10 +1,17 @@
 // 渲染层可见的 API 契约（由 preload 实现并暴露到 window.leazy）。
 import type {
+  ApiKeySaveInput,
+  ApiKeyStatus,
   AppCommand,
   BatchTrashResult,
+  BookmarkAddInput,
+  BookmarkItem,
+  BookmarkRemoveInput,
+  BookmarkRootInput,
   DirEntry,
   DocSnapshot,
   FileHistoryItem,
+  FileLocation,
   GitBranches,
   GitCommit,
   GitStatus,
@@ -17,6 +24,8 @@ import type {
   RestoreResult,
   SearchProgress,
   SearchQuery,
+  SymbolQuery,
+  SymbolSearchResult,
   TerminalDataEvent,
   TerminalExitEvent,
   TrashResult,
@@ -77,6 +86,18 @@ export interface LeazyApi {
     get(input: { key: string }): Promise<IpcResult<string | null>>
     set(input: { key: string; value: string }): Promise<IpcResult<void>>
   }
+  symbols: {
+    /** 跨文件查找符号定义。 */
+    definition(input: SymbolQuery): Promise<IpcResult<SymbolSearchResult>>
+    /** 跨文件查找符号引用。 */
+    references(input: SymbolQuery): Promise<IpcResult<SymbolSearchResult>>
+  }
+  secrets: {
+    status(): Promise<IpcResult<ApiKeyStatus>>
+    /** 使用系统安全存储加密保存 API Key，明文不回传渲染层。 */
+    save(input: ApiKeySaveInput): Promise<IpcResult<ApiKeyStatus>>
+    clear(): Promise<IpcResult<ApiKeyStatus>>
+  }
   search: {
     find(input: SearchQuery): Promise<IpcResult<SearchProgress>>
     replace(input: ReplaceQuery): Promise<IpcResult<ReplaceResult>>
@@ -98,7 +119,7 @@ export interface LeazyApi {
   panel: {
     create(input: { type: PanelType; workspacePath?: string; workspaceName?: string; filePath?: string; fileName?: string }): Promise<IpcResult<void>>
     getConfig(): Promise<IpcResult<PanelConfig | null>>
-    openInMain(path: string): Promise<IpcResult<void>>
+    openInMain(input: FileLocation): Promise<IpcResult<void>>
     /** 把当前面板窗口合并回所属主窗口。 */
     merge(): Promise<IpcResult<void>>
   }
@@ -108,6 +129,11 @@ export interface LeazyApi {
     addFile(input: { path: string; workspaceId?: string }): Promise<IpcResult<void>>
     removeWorkspace(input: { id: string }): Promise<IpcResult<void>>
     removeFile(input: { id: string }): Promise<IpcResult<void>>
+  }
+  bookmarks: {
+    list(input: BookmarkRootInput): Promise<IpcResult<BookmarkItem[]>>
+    add(input: BookmarkAddInput): Promise<IpcResult<void>>
+    remove(input: BookmarkRemoveInput): Promise<IpcResult<void>>
   }
   git: {
     status(input: { cwd: string }): Promise<IpcResult<GitStatus>>
@@ -130,7 +156,7 @@ export interface LeazyApi {
     onCommand(cb: (payload: { command: AppCommand }) => void): () => void
     onWindowMaximize(cb: () => void): () => void
     onWindowUnmaximize(cb: () => void): () => void
-    onPanelOpenInMain(cb: (path: string) => void): () => void
+    onPanelOpenInMain(cb: (location: FileLocation) => void): () => void
     onPanelMerge(cb: (config: PanelConfig) => void): () => void
     onDocUpdated(cb: (snapshot: DocSnapshot) => void): () => void
     onOpenPath(cb: (path: string) => void): () => void

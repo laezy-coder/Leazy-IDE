@@ -23,6 +23,14 @@ interface FileTreeProps {
   onCreateFile?: () => void
   /** 根目录首次加载中，用骨架屏代替空状态。 */
   loading?: boolean
+  /** 工作区根目录，用于拖拽到根目录。 */
+  rootPath?: string | null
+  /** 已收藏的路径，用于菜单文案与行内标记。 */
+  bookmarkedPaths?: ReadonlySet<string>
+  /** 收藏/取消收藏选中项。 */
+  onToggleBookmark?: (entries: DirEntry[]) => void
+  /** 比较两个选中文件。 */
+  onCompareFiles?: (left: DirEntry, right: DirEntry) => void
 }
 
 type InlineAction =
@@ -69,6 +77,17 @@ function filterNested(paths: string[]): string[] {
   return roots
 }
 
+function readDragPaths(dataTransfer: DataTransfer | null): string[] {
+  try {
+    const raw = dataTransfer?.getData('application/x-leazy-paths')
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 export function FileTree({
   nodes,
   activePath,
@@ -79,12 +98,19 @@ export function FileTree({
   onOpenFolder,
   onCreateFile,
   loading = false,
+  rootPath = null,
+  bookmarkedPaths,
+  onToggleBookmark,
+  onCompareFiles,
 }: FileTreeProps) {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
   const [inlineAction, setInlineAction] = useState<InlineAction>(null)
   const [inlineValue, setInlineValue] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [dragging, setDragging] = useState(false)
+  const [dropTarget, setDropTarget] = useState<string | null>(null)
   const anchorRef = useRef<string | null>(null)
+  const dragPathsRef = useRef<string[]>([])
   const { pushUndo } = useUndo()
 
   useEffect(() => {
@@ -109,6 +135,17 @@ export function FileTree({
       return changed ? next : prev
     })
   }, [nodes])
+
+  useEffect(() => {
+    if (!activePath) return
+    const frame = requestAnimationFrame(() => {
+      const el = Array.from(document.querySelectorAll<HTMLElement>('[data-tree-path]')).find(
+        (node) => node.dataset.treePath === activePath,
+      )
+      el?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [activePath, nodes])
 
   const deleteMany = useCallback(
     async (paths: string[]) => {
@@ -139,19 +176,12 @@ export function FileTree({
     [onError, onRefreshDir, pushUndo],
   )
 
-  const moveMany = useCallback(
-    async (paths: string[]) => {
+  const moveToDir = useCallback(
+    async (paths: string[], targetDir: string) => {
       const leazy = getLeazy()
       if (!leazy) return
       const roots = filterNested(paths)
       if (roots.length === 0) return
-      const picked = await leazy.fs.pickDirectory({ defaultPath: parentDir(roots[0]) })
-      if (!picked.ok) {
-        onError(picked.error.message)
-        return
-      }
-      const targetDir = picked.data
-      if (!targetDir) return
 
       const moved: Array<{ from: string; toDir: string; newPath: string }> = []
       let firstError: string | null = null
@@ -193,6 +223,24 @@ export function FileTree({
     [onError, onRefreshDir, pushUndo],
   )
 
+  const moveMany = useCallback(
+    async (paths: string[]) => {
+      const leazy = getLeazy()
+      if (!leazy) return
+      const roots = filterNested(paths)
+      if (roots.length === 0) return
+      const picked = await leazy.fs.pickDirectory({ defaultPath: parentDir(roots[0]) })
+      if (!picked.ok) {
+        onError(picked.error.message)
+        return
+      }
+      const targetDir = picked.data
+      if (!targetDir) return
+      await moveToDir(roots, targetDir)
+    },
+    [moveToDir, onError],
+  )
+
   const handleContext = useCallback(
     (e: React.MouseEvent, entry: DirEntry) => {
       e.preventDefault()
@@ -208,22 +256,48 @@ export function FileTree({
       }
 
       if (targets.length > 1) {
+        const entryByPath = new Map(nodes.map((node) => [node.entry.path, node.entry]))
+        const targetEntries = targets
+          .map((path) => entryByPath.get(path))
+          .filter((item): item is DirEntry => Boolean(item))
+        const allMarked =
+          targetEntries.length > 0 && targetEntries.every((item) => bookmarkedPaths?.has(item.path))
+        const multiItems: ContextMenuItem[] = []
+        if (onToggleBookmark && targetEntries.length > 0) {
+          multiItems.push({
+            label: allMarked ? `取消收藏 ${targetEntries.length} 项` : `收藏 ${targetEntries.length} 项`,
+            icon: 'star',
+            onClick: () => onToggleBookmark(targetEntries),
+          })
+        }
+        if (
+          onCompareFiles &&
+          targetEntries.length === 2 &&
+          targetEntries.every((item) => item.type === 'file')
+        ) {
+          multiItems.push({
+            label: '比较所选文件',
+            icon: 'diff',
+            onClick: () => onCompareFiles(targetEntries[0], targetEntries[1]),
+          })
+        }
+        multiItems.push(
+          {
+            label: '移动到…',
+            icon: 'folder-open',
+            onClick: () => void moveMany(targets),
+          },
+          {
+            label: `删除 ${targets.length} 项`,
+            icon: 'trash',
+            danger: true,
+            onClick: () => void deleteMany(targets),
+          },
+        )
         setContextMenu({
           x: e.clientX,
           y: e.clientY,
-          items: [
-            {
-              label: `删除 ${targets.length} 项`,
-              icon: 'trash',
-              danger: true,
-              onClick: () => void deleteMany(targets),
-            },
-            {
-              label: '移动到…',
-              icon: 'folder-open',
-              onClick: () => void moveMany(targets),
-            },
-          ],
+          items: multiItems,
         })
         return
       }
@@ -241,6 +315,17 @@ export function FileTree({
 
       items.push(
         { label: '重命名', icon: 'edit', onClick: () => setInlineAction({ type: 'rename', path: entry.path, currentName: entry.name }) },
+      )
+
+      if (onToggleBookmark) {
+        items.push({
+          label: bookmarkedPaths?.has(entry.path) ? '取消收藏' : '收藏',
+          icon: 'star',
+          onClick: () => onToggleBookmark([entry]),
+        })
+      }
+
+      items.push(
         {
           label: '删除',
           icon: 'trash',
@@ -277,7 +362,7 @@ export function FileTree({
 
       setContextMenu({ x: e.clientX, y: e.clientY, items })
     },
-    [selected, nodes, deleteMany, moveMany, onRefreshDir, onError, pushUndo],
+    [selected, nodes, deleteMany, moveMany, onRefreshDir, onError, pushUndo, bookmarkedPaths, onToggleBookmark, onCompareFiles],
   )
 
   const handleEntryClick = useCallback(
@@ -315,17 +400,81 @@ export function FileTree({
     [nodes, onToggleDir, onSelectFile],
   )
 
+  const resolveDragPaths = useCallback(
+    (entry: DirEntry): string[] => {
+      if (selected.has(entry.path) && selected.size > 1) {
+        return filterNested(nodes.map((node) => node.entry.path).filter((path) => selected.has(path)))
+      }
+      return [entry.path]
+    },
+    [selected, nodes],
+  )
+
+  const canDropTo = useCallback((targetDir: string | null): boolean => {
+    if (!targetDir) return false
+    const paths = dragPathsRef.current
+    if (paths.length === 0) return false
+    return paths.some(
+      (path) => !samePath(parentDir(path), targetDir) && !isInside(targetDir, path),
+    )
+  }, [])
+
   const handleEntryDragStart = useCallback(
     (e: React.DragEvent, entry: DirEntry) => {
       const leazy = getLeazy()
       if (!leazy) return
-      const paths = selected.has(entry.path) && selected.size > 1
-        ? filterNested(nodes.map((node) => node.entry.path).filter((path) => selected.has(path)))
-        : [entry.path]
-      e.preventDefault()
-      leazy.fs.startDrag(paths)
+      const paths = resolveDragPaths(entry)
+
+      // 按住 Alt 拖动仍是原生的“拖出到资源管理器”。
+      if (e.altKey) {
+        e.preventDefault()
+        leazy.fs.startDrag(paths)
+        return
+      }
+
+      dragPathsRef.current = paths
+      setDragging(true)
+      setDropTarget(null)
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData('application/x-leazy-paths', JSON.stringify(paths))
+      e.dataTransfer.setData('text/plain', paths.join('\n'))
     },
-    [selected, nodes],
+    [resolveDragPaths],
+  )
+
+  const handleDragEnd = useCallback(() => {
+    dragPathsRef.current = []
+    setDragging(false)
+    setDropTarget(null)
+  }, [])
+
+  const handleDirDragOver = useCallback(
+    (e: React.DragEvent, entry: DirEntry) => {
+      if (entry.type !== 'directory' || !canDropTo(entry.path)) return
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = 'move'
+      setDropTarget((prev) => (prev === entry.path ? prev : entry.path))
+    },
+    [canDropTo],
+  )
+
+  const handleDirDragLeave = useCallback((e: React.DragEvent, entry: DirEntry) => {
+    const next = e.relatedTarget as Node | null
+    if (next && e.currentTarget.contains(next)) return
+    setDropTarget((prev) => (prev === entry.path ? null : prev))
+  }, [])
+
+  const handleDropOnDir = useCallback(
+    (e: React.DragEvent, targetDir: string) => {
+      if (!canDropTo(targetDir)) return
+      e.preventDefault()
+      e.stopPropagation()
+      const paths = readDragPaths(e.dataTransfer)
+      setDropTarget(null)
+      if (paths.length > 0) void moveToDir(paths, targetDir)
+    },
+    [canDropTo, moveToDir],
   )
 
   const handleInlineSubmit = useCallback(async () => {
@@ -406,17 +555,45 @@ export function FileTree({
 
   return (
     <>
-      <ul
-        className="px-1.5 py-1.5"
-        onContextMenu={(e) => e.preventDefault()}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setSelected(new Set())
-        }}
-      >
-        {nodes.map(({ entry, depth, expanded, loading }) => {
+      <div className="relative">
+        {dragging && rootPath && (
+          <div
+            onDragOver={(e) => {
+              if (!canDropTo(rootPath)) return
+              e.preventDefault()
+              e.stopPropagation()
+              e.dataTransfer.dropEffect = 'move'
+              setDropTarget((prev) => (prev === rootPath ? prev : rootPath))
+            }}
+            onDragLeave={(e) => {
+              const next = e.relatedTarget as Node | null
+              if (next && e.currentTarget.contains(next)) return
+              setDropTarget((prev) => (prev === rootPath ? null : prev))
+            }}
+            onDrop={(e) => handleDropOnDir(e, rootPath)}
+            title="拖到这里移动到工作区根目录"
+            className={`absolute inset-x-1.5 top-1.5 z-10 flex items-center justify-center gap-1.5 overflow-hidden rounded-md border border-dashed text-[11px] transition-all ${
+              dropTarget === rootPath
+                ? 'h-7 border-accent bg-accent-soft text-fg'
+                : 'h-2 border-line text-transparent'
+            }`}
+          >
+            <Icon name="folder" size={13} />
+            移动到工作区根目录
+          </div>
+        )}
+        <ul
+          className="px-1.5 py-1.5"
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelected(new Set())
+          }}
+        >
+          {nodes.map(({ entry, depth, expanded, loading }) => {
           const isActive = activePath === entry.path
           const isSelected = selected.has(entry.path)
           const highlighted = isActive || isSelected
+          const isDropTarget = entry.type === 'directory' && dropTarget === entry.path
           const indent = depth * 14 + 6
           const isRenaming = isInlineFor(entry)
           const newInline = isNewInline(entry)
@@ -442,19 +619,26 @@ export function FileTree({
                 <button
                   type="button"
                   draggable
+                  data-tree-path={entry.path}
                   onClick={(e) => handleEntryClick(e, entry)}
                   onDoubleClick={() => {
                     if (entry.type === 'directory') onOpenFolder?.(entry)
                   }}
                   onContextMenu={(e) => handleContext(e, entry)}
                   onDragStart={(e) => handleEntryDragStart(e, entry)}
+                  onDragEnd={handleDragEnd}
+                  onDragOver={(e) => handleDirDragOver(e, entry)}
+                  onDragLeave={(e) => handleDirDragLeave(e, entry)}
+                  onDrop={(e) => handleDropOnDir(e, entry.path)}
                   className={`group flex h-7 w-full items-center gap-1 rounded-md pr-2 text-left text-[13px] transition-colors duration-100 ${
-                    highlighted
-                      ? 'bg-accent-soft text-fg'
-                      : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
+                    isDropTarget
+                      ? 'ring-1 ring-inset ring-accent bg-accent-soft text-fg'
+                      : highlighted
+                        ? 'bg-accent-soft text-fg'
+                        : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
                   }`}
                   style={{ paddingLeft: indent }}
-                  title={`${entry.path}\n拖到资源管理器可导出`}
+                  title={`${entry.path}\n拖到文件夹可移动，按住 Alt 拖出到资源管理器`}
                 >
                   {entry.type === 'directory' ? (
                     <span className="flex w-4 shrink-0 items-center justify-center text-fg-subtle">
@@ -477,6 +661,11 @@ export function FileTree({
                     )}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                  {bookmarkedPaths?.has(entry.path) && (
+                    <span className="shrink-0 text-accent" title="已收藏">
+                      <Icon name="star" size={11} />
+                    </span>
+                  )}
                   {entry.type === 'file' && (
                     <span className="shrink-0 font-mono text-[10px] tabular-nums text-fg-subtle opacity-0 transition-opacity group-hover:opacity-100">
                       {formatSize(entry.size)}
@@ -504,7 +693,8 @@ export function FileTree({
             </li>
           )
         })}
-      </ul>
+        </ul>
+      </div>
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}

@@ -8,7 +8,8 @@ export type IconName =
   | 'file-markdown' | 'file-image' | 'file-text' | 'file-config' | 'file-database'
   | 'edit' | 'trash' | 'check' | 'ellipsis'
   | 'window-minimize' | 'window-maximize' | 'window-restore'
-  | 'popout' | 'merge' | 'history' | 'git' | 'terminal' | 'debug' | 'problems'
+  | 'popout' | 'merge' | 'history' | 'git' | 'terminal' | 'debug' | 'problems' | 'key'
+  | 'star' | 'diff'
 
 const PATHS: Record<IconName, string> = {
   folder: 'M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z',
@@ -53,6 +54,9 @@ const PATHS: Record<IconName, string> = {
   terminal: 'M4 17l6-6-6-6 M12 19h8',
   debug: 'M12 8a4 4 0 0 0-4 4v3a4 4 0 0 0 8 0v-3a4 4 0 0 0-4-4z M9 4v4 M15 4v4 M4 10h4 M16 10h4 M4 15h4 M16 15h4',
   problems: 'M12 3L2 21h20L12 3z M12 9v5 M12 17h.01',
+  key: 'M21 2l-2 2 M11 13.5l-8 8 M14.5 7.5a3.5 3.5 0 1 1-7 7 3.5 3.5 0 0 1 7-7z M16 6l2 2 M18 4l2 2',
+  star: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
+  diff: 'M9 3v18 M6 6l3-3 3 3 M15 21V3 M18 18l-3 3-3-3',
 }
 
 const FILLED: Set<IconName> = new Set(['folder', 'folder-open'])

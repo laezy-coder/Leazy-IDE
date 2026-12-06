@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import type { DirEntry, WorkspaceMeta, AppCommand, PanelConfig, PanelType } from '@shared/ipc.types'
+import type {
+  BookmarkItem,
+  DirEntry,
+  FileLocation,
+  SymbolLocation,
+  SymbolLocationKind,
+  SymbolSearchResult,
+  WorkspaceMeta,
+  AppCommand,
+  PanelConfig,
+  PanelType,
+} from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
 import { registerWorkspaceFiles } from '@/lib/monaco-config'
 import { publishDoc, publishDocNow } from '@/lib/doc-sync'
@@ -21,6 +32,7 @@ import { useFileTree } from '@/hooks/useFileTree'
 import { useEditorTabs } from '@/hooks/useEditorTabs'
 import { useWorkflowList } from '@/hooks/useWorkflowList'
 import { useDetachDrag } from '@/hooks/useDetachDrag'
+import { useBookmarks } from '@/hooks/useBookmarks'
 import { FileTree } from './FileTree'
 import { Breadcrumbs } from './Breadcrumbs'
 import { EditorTabs } from './EditorTabs'
@@ -29,6 +41,7 @@ import { SettingsPanel } from './SettingsPanel'
 import { ActivityBar, type ActivityPanel } from './ActivityBar'
 import { OutlinePanel } from './OutlinePanel'
 import { TimelinePanel } from './TimelinePanel'
+import { BookmarkPanel } from './BookmarkPanel'
 import type { FlowFocus } from './WorkflowOverview'
 import { SearchPanel } from './SearchPanel'
 import { WorkflowSidebar } from './WorkflowSidebar'
@@ -42,6 +55,8 @@ import { BottomPanel, type BottomPanelTab } from './BottomPanel'
 import { SidebarGroup } from './SidebarGroup'
 import { EmptyState } from './EmptyState'
 import { WorkspaceOpenDialog } from './WorkspaceOpenDialog'
+import { LocationListDialog } from './LocationListDialog'
+import { ApiKeyDialog } from './ApiKeyDialog'
 import { useUndo } from './UndoProvider'
 
 import { DebugPanel } from './DebugPanel'
@@ -49,6 +64,7 @@ import { ProblemsPanel } from './ProblemsPanel'
 import { Icon } from './Icon'
 
 const EditorPane = dynamic(() => import('./EditorPane').then((m) => m.EditorPane), { ssr: false })
+const DiffView = dynamic(() => import('./DiffView').then((m) => m.DiffView), { ssr: false })
 const TerminalPanel = dynamic(() => import('./TerminalPanel').then((m) => m.TerminalPanel), {
   ssr: false,
 })
@@ -78,7 +94,7 @@ function clampSidebarWidth(width: number): number {
   return Math.min(Math.max(Math.round(width), SIDEBAR_MIN_WIDTH), SIDEBAR_MAX_WIDTH)
 }
 
-type ExplorerSection = 'files' | 'outline' | 'timeline'
+type ExplorerSection = 'files' | 'bookmarks' | 'outline' | 'timeline'
 
 export function AppShell() {
   const [bridgeReady, setBridgeReady] = useState(false)
@@ -88,6 +104,7 @@ export function AppShell() {
   const [status, setStatus] = useState('就绪')
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  const [showApiKey, setShowApiKey] = useState(false)
   const [activePanel, setActivePanel] = useState<ActivityPanel>('workflow')
   const [themePreset, setThemePreset] = useState<ThemePresetId>(DEFAULT_THEME_PRESET)
   const [accentColor, setAccentColor] = useState<string | null>(null)
@@ -106,24 +123,46 @@ export function AppShell() {
   const [terminalFocusRequest, setTerminalFocusRequest] = useState(0)
   const [explorerSections, setExplorerSections] = useState<Record<ExplorerSection, boolean>>({
     files: false,
+    bookmarks: false,
     outline: true,
     timeline: true,
   })
   const [searchFocusTick, setSearchFocusTick] = useState(0)
   const [searchClearTick, setSearchClearTick] = useState(0)
-  const [jumpRequest, setJumpRequest] = useState<{ line: number; token: number } | null>(null)
+  const [jumpRequest, setJumpRequest] = useState<{
+    line: number
+    column?: number
+    path?: string
+    token: number
+  } | null>(null)
+  const [locationDialog, setLocationDialog] = useState<{
+    result: SymbolSearchResult
+    kind: SymbolLocationKind
+  } | null>(null)
   const themeLoadedRef = useRef(false)
   const themePresetRef = useRef<ThemePresetId>(DEFAULT_THEME_PRESET)
   const skipThemeTransitionRef = useRef(true)
   const themeTransitionTimerRef = useRef<number | null>(null)
   const theme = getThemePreset(themePreset).mode
 
-  const { visibleNodes, rootLoading, toggleDir, refreshDir, refresh, error: treeError } = useFileTree(
+  const { visibleNodes, rootLoading, toggleDir, refreshDir, refresh, revealDir, error: treeError } = useFileTree(
     workspace?.id ?? null,
     workspace?.path ?? null,
   )
 
   const editor = useEditorTabs()
+  const {
+    items: bookmarkItems,
+    loading: bookmarksLoading,
+    has: isBookmarked,
+    add: addBookmark,
+    remove: removeBookmark,
+    refresh: refreshBookmarks,
+  } = useBookmarks(workspace?.path ?? null)
+  const bookmarkedPaths = useMemo(
+    () => new Set(bookmarkItems.map((item) => item.path)),
+    [bookmarkItems],
+  )
   const applyRemoteContent = editor.applyRemoteContent
   const flowList = useWorkflowList(workspace?.path ?? null)
   const { undoLatest } = useUndo()
@@ -512,13 +551,98 @@ export function AppShell() {
     [handleSelectFile],
   )
 
+  const handleToggleBookmark = useCallback(
+    async (entries: DirEntry[]) => {
+      if (entries.length === 0) return
+      const allMarked = entries.every((entry) => isBookmarked(entry.path))
+      let failure: string | null = null
+      for (const entry of entries) {
+        const err = allMarked
+          ? await removeBookmark(entry.path)
+          : await addBookmark(entry.path, entry.name)
+        if (err && !failure) failure = err
+      }
+      if (failure) {
+        setError(failure)
+        setStatus('收藏操作失败')
+        return
+      }
+      setExplorerSections((prev) => (prev.bookmarks ? { ...prev, bookmarks: false } : prev))
+      setStatus(allMarked ? `已取消收藏 ${entries.length} 项` : `已收藏 ${entries.length} 项`)
+    },
+    [isBookmarked, addBookmark, removeBookmark],
+  )
+
+  const handleOpenBookmark = useCallback(
+    async (item: BookmarkItem) => {
+      setActivePanel('explorer')
+      if (item.kind === 'missing') {
+        setError(`收藏的路径已不存在：${item.path}`)
+        return
+      }
+      setExplorerSections((prev) => ({ ...prev, files: false }))
+      if (item.kind === 'directory') {
+        await revealDir(item.path)
+        setSelectedPath(item.path)
+      } else {
+        openPathInEditor(item.path)
+      }
+      setStatus(`收藏：${item.label}`)
+    },
+    [openPathInEditor, revealDir],
+  )
+
+  const handleRemoveBookmark = useCallback(
+    async (item: BookmarkItem) => {
+      const err = await removeBookmark(item.path)
+      if (err) setError(err)
+      else setStatus(`已取消收藏「${item.label}」`)
+    },
+    [removeBookmark],
+  )
+
+  const handleCompareFiles = useCallback(
+    (left: DirEntry, right: DirEntry) => {
+      editor.openDiff({
+        leftPath: left.path,
+        rightPath: right.path,
+        leftName: left.name,
+        rightName: right.name,
+      })
+      setStatus(`比较 ${left.name} ↔ ${right.name}`)
+    },
+    [editor],
+  )
+
   const handleJumpToLine = useCallback(
     (line: number) => {
       if (!editor.activeTab) return
-      setJumpRequest({ line, token: Date.now() })
+      setJumpRequest({ line, path: editor.activeTab.path, token: Date.now() })
       setActivePanel('explorer')
     },
     [editor.activeTab],
+  )
+
+  const openLocation = useCallback(
+    (location: FileLocation) => {
+      openPathInEditor(location.path)
+      setLocationDialog(null)
+      if (location.line) {
+        setJumpRequest({ line: location.line, column: location.column, path: location.path, token: Date.now() })
+      }
+    },
+    [openPathInEditor],
+  )
+
+  const handleShowLocations = useCallback((result: SymbolSearchResult, kind: SymbolLocationKind) => {
+    setLocationDialog({ result, kind })
+  }, [])
+
+  const handleSelectLocation = useCallback(
+    (location: SymbolLocation) => {
+      openLocation({ path: location.path, line: location.line, column: location.column })
+    },
+    [openLocation],
   )
 
   const openFolderTab = useCallback(
@@ -784,6 +908,7 @@ export function AppShell() {
         run: () => setThemePreset(preset.id),
       })),
       { id: 'settings', category: '视图', label: '打开设置', run: () => handleCommand('open-settings') },
+      { id: 'api-key', category: '设置', label: '配置模型 API Key', run: () => setShowApiKey(true) },
       { id: 'find', category: '编辑', label: '在文件中查找…', shortcut: 'Ctrl+F', run: () => handleCommand('find-in-files') },
       { id: 'next-tab', category: '标签', label: '下一个标签', shortcut: 'Ctrl+Tab', run: () => handleCommand('next-tab') },
       { id: 'prev-tab', category: '标签', label: '上一个标签', shortcut: 'Ctrl+Shift+Tab', run: () => handleCommand('prev-tab') },
@@ -857,20 +982,14 @@ export function AppShell() {
   useEffect(() => {
     const leazy = getLeazy()
     if (!leazy) return
-    const unsub = leazy.events.onPanelOpenInMain((path: string) => {
-      const entry: DirEntry = {
-        name: path.split(/[/\\]/).pop() ?? path,
-        path,
-        type: 'file',
-        size: 0,
-        mtime: Date.now(),
-        hidden: false,
+    const unsub = leazy.events.onPanelOpenInMain((location: FileLocation) => {
+      openPathInEditor(location.path)
+      if (location.line) {
+        setJumpRequest({ line: location.line, column: location.column, path: location.path, token: Date.now() })
       }
-      handleSelectFile(entry)
-      setActivePanel('explorer')
     })
     return unsub
-  }, [handleSelectFile])
+  }, [openPathInEditor])
 
   const handleOpenWorkspaceByPath = useCallback(async (path: string) => {
     const leazy = getLeazy()
@@ -964,9 +1083,37 @@ const activeTab = editor.activeTab
                     onError={setError}
                     onOpenFolder={openFolderTab}
                     onCreateFile={handleNewFile}
+                    rootPath={workspace.path}
+                    bookmarkedPaths={bookmarkedPaths}
+                    onToggleBookmark={handleToggleBookmark}
+                    onCompareFiles={handleCompareFiles}
                   />
                 ) : (
                   <p className="px-3 py-3 text-[11px] text-fg-muted">点击「打开工作区」开始</p>
+                )}
+              </SidebarGroup>
+
+              <SidebarGroup
+                id="bookmarks"
+                title="收藏"
+                icon="star"
+                collapsed={explorerSections.bookmarks}
+                onToggle={() => toggleExplorerSection('bookmarks')}
+                maxHeight={180}
+                actions={
+                  <button type="button" onClick={() => void refreshBookmarks()} title="刷新收藏" className="icon-btn"><Icon name="refresh" size={14} /></button>
+                }
+              >
+                {workspace ? (
+                  <BookmarkPanel
+                    items={bookmarkItems}
+                    loading={bookmarksLoading}
+                    activePath={selectedPath}
+                    onOpen={(item) => void handleOpenBookmark(item)}
+                    onRemove={(item) => void handleRemoveBookmark(item)}
+                  />
+                ) : (
+                  <p className="px-3 py-3 text-[11px] text-fg-muted">未打开工作区</p>
                 )}
               </SidebarGroup>
 
@@ -1031,7 +1178,7 @@ const activeTab = editor.activeTab
                   workspaceName={workspace?.name ?? null}
                   onOpenFile={(path, line) => {
                     openPathInEditor(path)
-                    if (line) setJumpRequest({ line, token: Date.now() })
+                    if (line) setJumpRequest({ line, path, token: Date.now() })
                   }}
                 />
               </div>
@@ -1160,7 +1307,7 @@ const activeTab = editor.activeTab
                     : undefined
                 }
               />
-              {activeTab && activeTab.kind !== 'history' && (
+              {activeTab && activeTab.kind !== 'history' && activeTab.kind !== 'diff' && (
                 <Breadcrumbs
                   path={activeTab.path}
                   name={activeTab.name}
@@ -1233,6 +1380,8 @@ const activeTab = editor.activeTab
                       />
                     </div>
                   </div>
+                ) : activeTab.kind === 'diff' && activeTab.diff ? (
+                  <DiffView meta={activeTab.diff} themePreset={themePreset} />
                 ) : (
                   <EditorPane
                     tab={activeTab}
@@ -1240,6 +1389,9 @@ const activeTab = editor.activeTab
                     onSave={() => void saveActiveWithSync()}
                     themePreset={themePreset}
                     jumpRequest={jumpRequest}
+                    workspacePath={workspace?.path ?? null}
+                    onOpenLocation={openLocation}
+                    onShowLocations={handleShowLocations}
                   />
                 )}
               </div>
@@ -1289,6 +1441,10 @@ const activeTab = editor.activeTab
               onAccentColorChange={setAccentColor}
               iconTheme={iconTheme}
               onIconThemeChange={setIconTheme}
+              onOpenApiKey={() => {
+                setShowSettings(false)
+                setShowApiKey(true)
+              }}
             />
           )}
 
@@ -1297,6 +1453,16 @@ const activeTab = editor.activeTab
             commands={paletteCommands}
             onClose={() => setPaletteOpen(false)}
           />
+
+          <LocationListDialog
+            result={locationDialog?.result ?? null}
+            kind={locationDialog?.kind ?? 'reference'}
+            workspacePath={workspace?.path ?? null}
+            onClose={() => setLocationDialog(null)}
+            onSelect={handleSelectLocation}
+          />
+
+          <ApiKeyDialog open={showApiKey} onClose={() => setShowApiKey(false)} />
 
           {pendingWorkspace && (
             <WorkspaceOpenDialog

@@ -2,9 +2,12 @@ import { webContents } from 'electron'
 import { watch, type FSWatcher } from 'chokidar'
 import { EV } from '@shared/channels'
 import type { WatcherBatch, WatcherEventType } from '@shared/ipc.types'
+import { invalidateSymbolCache } from './symbol.service'
+import { invalidateContentIndex } from './search.service'
 
 interface WatchEntry {
   watcher: FSWatcher
+  root: string
   /** 订阅该工作区变更的窗口 webContents id，同一工作区可被多个窗口打开。 */
   subscribers: Set<number>
 }
@@ -31,6 +34,13 @@ function flushBatch(workspaceId: string): void {
 
   const changes = Array.from(buffer.entries()).map(([path, type]) => ({ type, path }))
   buffer.clear()
+
+  // 文件变化后符号索引与全文内容索引立即失效，下一次查询读取最新内容。
+  const entry = watchers.get(workspaceId)
+  if (entry) {
+    invalidateSymbolCache(entry.root)
+    invalidateContentIndex(entry.root)
+  }
 
   const batch: WatcherBatch = { workspaceId, changes }
   sendToSubscribers(workspaceId, EV.watcherChange, batch)
@@ -69,7 +79,7 @@ export function startWatching(workspaceId: string, root: string, subscriberId: n
     awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 50 },
   })
 
-  const entry: WatchEntry = { watcher, subscribers: new Set([subscriberId]) }
+  const entry: WatchEntry = { watcher, root, subscribers: new Set([subscriberId]) }
   watchers.set(workspaceId, entry)
 
   watcher.on('add', (path) => bufferEvent(workspaceId, 'add', path))

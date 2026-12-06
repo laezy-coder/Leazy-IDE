@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { CH, EV } from '@shared/channels'
 import type { LeazyApi } from '@shared/api'
-import type { AppCommand, DocSnapshot, FileHistoryItem, PanelConfig, SearchProgress, ReplaceResult, WatcherBatch, WorkspaceHistoryItem } from '@shared/ipc.types'
+import type { AppCommand, DocSnapshot, FileHistoryItem, PanelConfig, SearchProgress, ReplaceResult, WatcherBatch, WorkspaceHistoryItem, FileLocation } from '@shared/ipc.types'
 
 /** 订阅主进程事件，返回取消订阅函数，避免监听泄漏。 */
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
@@ -71,7 +71,7 @@ const api: LeazyApi = {
   panel: {
     create: (input) => ipcRenderer.invoke(CH.panel.create, input),
     getConfig: () => ipcRenderer.invoke(CH.panel.getConfig) as Promise<import('@shared/ipc.types').IpcResult<PanelConfig | null>>,
-    openInMain: (path) => ipcRenderer.invoke(CH.panel.openInMain, path),
+    openInMain: (input) => ipcRenderer.invoke(CH.panel.openInMain, input),
     merge: () => ipcRenderer.invoke(CH.panel.merge),
   },
   history: {
@@ -80,6 +80,11 @@ const api: LeazyApi = {
     addFile: (input) => ipcRenderer.invoke(CH.history.addFile, input),
     removeWorkspace: (input) => ipcRenderer.invoke(CH.history.removeWorkspace, input),
     removeFile: (input) => ipcRenderer.invoke(CH.history.removeFile, input),
+  },
+  bookmarks: {
+    list: (input) => ipcRenderer.invoke(CH.bookmarks.list, input),
+    add: (input) => ipcRenderer.invoke(CH.bookmarks.add, input),
+    remove: (input) => ipcRenderer.invoke(CH.bookmarks.remove, input),
   },
   git: {
     status: (input) => ipcRenderer.invoke(CH.git.status, input),
@@ -96,13 +101,22 @@ const api: LeazyApi = {
     write: (input) => ipcRenderer.invoke(CH.terminal.write, input),
     dispose: (input) => ipcRenderer.invoke(CH.terminal.dispose, input),
   },
+  symbols: {
+    definition: (input) => ipcRenderer.invoke(CH.symbols.definition, input),
+    references: (input) => ipcRenderer.invoke(CH.symbols.references, input),
+  },
+  secrets: {
+    status: () => ipcRenderer.invoke(CH.secrets.status),
+    save: (input) => ipcRenderer.invoke(CH.secrets.save, input),
+    clear: () => ipcRenderer.invoke(CH.secrets.clear),
+  },
   events: {
     onWatcherChange: (cb) => subscribe<WatcherBatch>(EV.watcherChange, cb),
     onWatcherReady: (cb) => subscribe<{ workspaceId: string }>(EV.watcherReady, cb),
     onCommand: (cb) => subscribe<{ command: AppCommand }>(EV.appCommand, cb),
     onWindowMaximize: (cb) => subscribe<void>(EV.windowMaximize, cb as () => void),
     onWindowUnmaximize: (cb) => subscribe<void>(EV.windowUnmaximize, cb as () => void),
-    onPanelOpenInMain: (cb) => subscribe<string>(EV.panelOpenInMain, cb),
+    onPanelOpenInMain: (cb) => subscribe<FileLocation>(EV.panelOpenInMain, cb),
     onPanelMerge: (cb) => subscribe<PanelConfig>(EV.panelMerge, cb),
     onDocUpdated: (cb) => subscribe<DocSnapshot>(EV.docUpdated, cb),
     onOpenPath: (cb) => subscribe<string>(EV.openPath, cb),

@@ -11,6 +11,9 @@ import * as everything from '../services/everything.service'
 import * as git from '../services/git.service'
 import * as terminal from '../services/terminal.service'
 import * as docSync from '../services/doc-sync.service'
+import * as symbols from '../services/symbol.service'
+import * as secrets from '../services/secret.service'
+import * as bookmarks from '../services/bookmark.service'
 import {
   createMainWindow,
   createPanelWindow,
@@ -154,6 +157,21 @@ export function registerIpc(): void {
     persistence.setSetting(input.key, input.value),
   )
 
+  // symbols
+  ipcMain.handle(CH.symbols.definition, async (_e, input: import('@shared/ipc.types').SymbolQuery) =>
+    symbols.findDefinition(input),
+  )
+  ipcMain.handle(CH.symbols.references, async (_e, input: import('@shared/ipc.types').SymbolQuery) =>
+    symbols.findReferences(input),
+  )
+
+  // secrets（API Key 状态与写入；明文永不出主进程）
+  ipcMain.handle(CH.secrets.status, async () => secrets.getApiKeyStatus())
+  ipcMain.handle(CH.secrets.save, async (_e, input: import('@shared/ipc.types').ApiKeySaveInput) =>
+    secrets.saveApiKey(input),
+  )
+  ipcMain.handle(CH.secrets.clear, async () => secrets.clearApiKey())
+
   // search
   ipcMain.handle(CH.search.find, async (_e, input: import('@shared/ipc.types').SearchQuery) =>
     search.search(input),
@@ -225,10 +243,15 @@ export function registerIpc(): void {
   ipcMain.handle(CH.panel.getConfig, async (e) => {
     return ok(getPanelConfig(e.sender.id))
   })
-  ipcMain.handle(CH.panel.openInMain, async (e, path: string) => {
+  ipcMain.handle(CH.panel.openInMain, async (e, input: { path: string; line?: number; column?: number }) => {
+    if (!input || typeof input.path !== 'string') return fail('E_INTERNAL', '无效的文件位置')
     const win = resolvePanelOwnerWindow(e.sender.id)
     if (!win || win.isDestroyed()) return fail('E_NOT_FOUND', '找不到所属主窗口')
-    win.webContents.send(EV.panelOpenInMain, path)
+    win.webContents.send(EV.panelOpenInMain, {
+      path: input.path,
+      line: typeof input.line === 'number' ? input.line : undefined,
+      column: typeof input.column === 'number' ? input.column : undefined,
+    })
     return ok(undefined)
   })
   ipcMain.handle(CH.panel.merge, async (e) => {
@@ -256,6 +279,17 @@ export function registerIpc(): void {
   )
   ipcMain.handle(CH.history.removeFile, async (_e, input: { id: string }) =>
     persistence.removeFileHistory(input.id),
+  )
+
+  // bookmarks
+  ipcMain.handle(CH.bookmarks.list, async (_e, input: import('@shared/ipc.types').BookmarkRootInput) =>
+    bookmarks.listBookmarks(input),
+  )
+  ipcMain.handle(CH.bookmarks.add, async (_e, input: import('@shared/ipc.types').BookmarkAddInput) =>
+    bookmarks.addBookmark(input),
+  )
+  ipcMain.handle(CH.bookmarks.remove, async (_e, input: import('@shared/ipc.types').BookmarkRemoveInput) =>
+    bookmarks.removeBookmark(input),
   )
 
   // git

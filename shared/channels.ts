@@ -44,6 +44,20 @@ export const CH = {
     get: 'settings:get',
     set: 'settings:set',
   },
+  symbols: {
+    definition: 'symbols:definition',
+    references: 'symbols:references',
+  },
+  secrets: {
+    status: 'secrets:status',
+    save: 'secrets:save',
+    clear: 'secrets:clear',
+  },
+  bookmarks: {
+    list: 'bookmarks:list',
+    add: 'bookmarks:add',
+    remove: 'bookmarks:remove',
+  },
   recent: {
     list: 'recent:list',
     add: 'recent:add',

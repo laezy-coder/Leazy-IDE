@@ -22,4 +22,5 @@ module.exports = {
   screen: e.screen,
   systemPreferences: e.systemPreferences,
   webContents: e.webContents,
+  safeStorage: e.safeStorage,
 }

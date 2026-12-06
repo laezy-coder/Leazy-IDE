@@ -13,7 +13,7 @@ import type {
 } from '@shared/ipc.types'
 import { fail, failFromError, ok } from '@shared/errors'
 import { installedEverythingCliPath } from './everything.service'
-import { isPathAuthorized } from './workspace.service'
+import { isPathAuthorized, normalizePathKey } from './workspace.service'
 
 const execFile = promisify(execFileCallback)
 
@@ -21,6 +21,29 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024
 const MAX_MATCHES_PER_FILE = 200
 const DEFAULT_MAX_RESULTS = 1000
 const DEFAULT_EXCLUDE = ['node_modules', '.git', '.next', 'dist', 'dist-electron', '.cache', 'out']
+
+const CONTENT_INDEX_TTL_MS = 60_000
+const MAX_CONTENT_INDEXES = 3
+const MAX_INDEX_FILES = 6000
+const MAX_INDEX_TOTAL_BYTES = 48 * 1024 * 1024
+
+interface ContentIndexFile {
+  path: string
+  relPath: string
+  name: string
+  content: string
+}
+
+interface ContentIndex {
+  root: string
+  files: Map<string, ContentIndexFile>
+  totalBytes: number
+  builtAt: number
+  complete: boolean
+}
+
+const contentIndexes = new Map<string, ContentIndex>()
+const contentIndexBuilds = new Map<string, Promise<ContentIndex | null>>()
 
 const TEXT_EXTENSIONS = new Set([
   'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'json5',
@@ -100,28 +123,11 @@ function shouldInclude(name: string, relPath: string, includeGlob?: string): boo
   return false
 }
 
-async function searchInFile(
-  filePath: string,
+function matchContent(
+  content: string,
   pattern: RegExp,
   maxMatches: number,
-): Promise<SearchMatch[]> {
-  let size: number
-  try {
-    const st = await fsp.stat(filePath)
-    if (!st.isFile()) return []
-    size = st.size
-  } catch {
-    return []
-  }
-  if (size > MAX_FILE_BYTES) return []
-
-  let content: string
-  try {
-    content = await fsp.readFile(filePath, 'utf8')
-  } catch {
-    return []
-  }
-
+): SearchMatch[] {
   const matches: SearchMatch[] = []
   const lines = content.split('\n')
   for (let i = 0; i < lines.length; i++) {
@@ -144,6 +150,162 @@ async function searchInFile(
     }
   }
   return matches
+}
+
+async function searchInFile(
+  filePath: string,
+  pattern: RegExp,
+  maxMatches: number,
+): Promise<SearchMatch[]> {
+  let size: number
+  try {
+    const st = await fsp.stat(filePath)
+    if (!st.isFile()) return []
+    size = st.size
+  } catch {
+    return []
+  }
+  if (size > MAX_FILE_BYTES) return []
+
+  let content: string
+  try {
+    content = await fsp.readFile(filePath, 'utf8')
+  } catch {
+    return []
+  }
+
+  return matchContent(content, pattern, maxMatches)
+}
+
+async function buildContentIndex(root: string): Promise<ContentIndex | null> {
+  const files = new Map<string, ContentIndexFile>()
+  let totalBytes = 0
+  let complete = true
+
+  async function walk(dir: string): Promise<void> {
+    if (!complete) return
+    let entries: import('node:fs').Dirent[]
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (!complete) return
+      const fullPath = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (DEFAULT_EXCLUDE.includes(entry.name)) continue
+        await walk(fullPath)
+      } else if (entry.isFile()) {
+        if (!isTextFile(entry.name)) continue
+        let size: number
+        try {
+          const st = await fsp.stat(fullPath)
+          if (!st.isFile()) continue
+          size = st.size
+        } catch {
+          continue
+        }
+        if (size > MAX_FILE_BYTES) continue
+        if (files.size >= MAX_INDEX_FILES || totalBytes + size > MAX_INDEX_TOTAL_BYTES) {
+          complete = false
+          return
+        }
+        let content: string
+        try {
+          content = await fsp.readFile(fullPath, 'utf8')
+        } catch {
+          continue
+        }
+        files.set(fullPath, {
+          path: fullPath,
+          relPath: relative(root, fullPath),
+          name: entry.name,
+          content,
+        })
+        totalBytes += size
+      }
+    }
+  }
+
+  await walk(root)
+  return {
+    root,
+    files: complete ? files : new Map(),
+    totalBytes: complete ? totalBytes : 0,
+    builtAt: Date.now(),
+    complete,
+  }
+}
+
+async function ensureContentIndex(root: string): Promise<ContentIndex | null> {
+  const key = normalizePathKey(root)
+  const cached = contentIndexes.get(key)
+  if (cached && Date.now() - cached.builtAt < CONTENT_INDEX_TTL_MS) return cached
+
+  const pending = contentIndexBuilds.get(key)
+  if (pending) return pending
+
+  const promise = buildContentIndex(root)
+    .catch(() => null)
+    .then((index) => {
+      if (!index) {
+        contentIndexes.delete(key)
+        return null
+      }
+      if (contentIndexes.size >= MAX_CONTENT_INDEXES && !contentIndexes.has(key)) {
+        let oldestKey: string | null = null
+        let oldestAt = Infinity
+        for (const [cacheKey, value] of contentIndexes) {
+          if (value.builtAt < oldestAt) {
+            oldestAt = value.builtAt
+            oldestKey = cacheKey
+          }
+        }
+        if (oldestKey) contentIndexes.delete(oldestKey)
+      }
+      contentIndexes.set(key, index)
+      return index
+    })
+    .finally(() => {
+      contentIndexBuilds.delete(key)
+    })
+  contentIndexBuilds.set(key, promise)
+  return promise
+}
+
+/** 文件变更后让内容索引失效；root 为空时清空全部。 */
+export function invalidateContentIndex(root?: string): void {
+  if (!root) {
+    contentIndexes.clear()
+    return
+  }
+  const key = normalizePathKey(root)
+  for (const [cacheKey, index] of contentIndexes) {
+    const indexRoot = normalizePathKey(index.root)
+    if (indexRoot === key || indexRoot.startsWith(key + sep)) {
+      contentIndexes.delete(cacheKey)
+    }
+  }
+}
+
+function searchContentInIndex(
+  index: ContentIndex,
+  pattern: RegExp,
+  query: SearchQuery,
+  maxResults: number,
+): { items: SearchResultItem[]; scanned: number } {
+  const items: SearchResultItem[] = []
+  let scanned = 0
+  for (const file of index.files.values()) {
+    if (items.length >= maxResults) break
+    if (shouldExclude(file.relPath, file.name, query.excludeGlob)) continue
+    if (!shouldInclude(file.name, file.relPath, query.includeGlob)) continue
+    scanned++
+    const matches = matchContent(file.content, pattern, MAX_MATCHES_PER_FILE)
+    if (matches.length > 0) items.push({ path: file.path, matches })
+  }
+  return { items, scanned }
 }
 
 /** Everything 命令行客户端（es.exe）缓存：key 为用户配置路径。 */
@@ -372,6 +534,22 @@ export async function search(
     }
   }
 
+  const contentIndex = await ensureContentIndex(root)
+  if (contentIndex?.complete) {
+    try {
+      const { items, scanned } = searchContentInIndex(contentIndex, regex, query, maxResults)
+      return ok<SearchProgress>({
+        items,
+        scanned,
+        total: scanned,
+        done: true,
+        engine: 'index',
+      })
+    } catch (err) {
+      return failFromError(err, '搜索过程中出错')
+    }
+  }
+
   const items: SearchResultItem[] = []
   let scanned = 0
 
@@ -495,5 +673,6 @@ export async function replace(
     return failFromError(err, '替换过程中出错')
   }
 
+  invalidateContentIndex(root)
   return ok<ReplaceResult>({ replacedFiles, replacedMatches })
 }

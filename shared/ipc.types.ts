@@ -135,8 +135,8 @@ export interface SearchProgress {
   scanned: number
   total: number
   done: boolean
-  /** 实际使用的搜索引擎：Everything 索引或本地扫描。 */
-  engine?: 'everything' | 'filesystem'
+  /** 实际使用的搜索引擎：Everything 索引、内存内容索引或本地扫描。 */
+  engine?: 'everything' | 'filesystem' | 'index'
   /** 使用本地扫描而未能使用索引的原因。 */
   engineHint?: 'no-cli' | 'not-running' | 'unsupported' | 'error'
 }
@@ -200,6 +200,33 @@ export interface FileHistoryItem {
   workspaceId: string | null
   openedAt: number
 }
+
+/* ---------- 书签 ---------- */
+
+export type BookmarkKind = 'file' | 'directory' | 'missing'
+
+export interface BookmarkItem {
+  id: string
+  path: string
+  label: string
+  kind: BookmarkKind
+  createdAt: number
+}
+
+export interface BookmarkRootInput {
+  root: string
+}
+
+export interface BookmarkAddInput {
+  root: string
+  path: string
+  label?: string
+}
+
+export interface BookmarkRemoveInput {
+  root: string
+  path: string
+}
 /* ---------- Git ---------- */
 
 export interface GitFileChange {
@@ -239,4 +266,60 @@ export interface TerminalDataEvent {
 export interface TerminalExitEvent {
   sessionId: string
   code: number | null
+}
+
+/* ---------- 符号导航 ---------- */
+
+export type SymbolLocationKind = 'definition' | 'reference'
+
+export interface SymbolLocation {
+  path: string
+  /** 1-based */
+  line: number
+  /** 1-based */
+  column: number
+  length: number
+  preview: string
+  kind: SymbolLocationKind
+}
+
+export interface SymbolQuery {
+  root: string
+  name: string
+  fromPath?: string
+  /** 返回上限，默认 200。 */
+  limit?: number
+}
+
+export interface SymbolSearchResult {
+  name: string
+  locations: SymbolLocation[]
+  scannedFiles: number
+  /** 达到返回上限，结果可能不完整。 */
+  truncated: boolean
+}
+
+/** 在主/面板窗口之间传递的文件位置。 */
+export interface FileLocation {
+  path: string
+  line?: number
+  column?: number
+}
+
+/* ---------- API Key ---------- */
+
+export type ApiProvider = 'anthropic' | 'openai' | 'custom'
+
+export interface ApiKeyStatus {
+  configured: boolean
+  provider: ApiProvider | null
+  baseUrl: string | null
+  updatedAt: number | null
+  encryptionAvailable: boolean
+}
+
+export interface ApiKeySaveInput {
+  provider: ApiProvider
+  apiKey: string
+  baseUrl?: string | null
 }

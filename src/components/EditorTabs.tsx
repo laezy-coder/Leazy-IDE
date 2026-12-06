@@ -122,6 +122,11 @@ export function EditorTabs({
                 <Icon name="history" size={13} />
               </span>
             )}
+            {tab.kind === 'diff' && (
+              <span className="shrink-0 text-accent">
+                <Icon name="diff" size={13} />
+              </span>
+            )}
             {flowLabel && tab.kind === 'file' && (
               <span
                 className="shrink-0 text-accent"

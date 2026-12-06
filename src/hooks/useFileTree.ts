@@ -147,12 +147,48 @@ export function useFileTree(workspaceId: string | null, rootPath: string | null)
     if (rootPath) await refreshDir(rootPath)
   }, [rootPath, refreshDir])
 
+  /** 展开 dir 的所有祖先目录，使它在文件树中可见（用于收藏跳转）。 */
+  const revealDir = useCallback(
+    async (dir: string) => {
+      if (!rootPath) return
+      const normalize = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
+      const rootNorm = normalize(rootPath)
+      const targetNorm = normalize(dir)
+      const rootLower = rootNorm.toLowerCase()
+      const targetLower = targetNorm.toLowerCase()
+      if (targetLower !== rootLower && !targetLower.startsWith(`${rootLower}/`)) return
+
+      const relative = targetNorm.slice(rootNorm.length).replace(/^\/+/, '')
+      const segments = relative.split('/').filter(Boolean)
+      if (segments.length <= 1) return
+
+      const sep = rootPath.includes('\\') ? '\\' : '/'
+      const ancestors: string[] = []
+      let current = rootPath
+      for (const segment of segments.slice(0, -1)) {
+        current = `${current}${sep}${segment}`
+        ancestors.push(current)
+      }
+
+      setExpandedDirs((prev) => {
+        const next = new Set(prev)
+        for (const path of ancestors) next.add(path)
+        return next
+      })
+      for (const path of ancestors) {
+        if (!dirCache.has(path)) await loadDir(path)
+      }
+    },
+    [rootPath, dirCache, loadDir],
+  )
+
   return {
     visibleNodes,
     rootLoading,
     toggleDir,
     refreshDir,
     refresh,
+    revealDir,
     error,
     setError,
   }

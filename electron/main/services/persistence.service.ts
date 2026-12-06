@@ -1,5 +1,6 @@
 import { app } from 'electron'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { basename, join } from 'node:path'
 import type { IpcResult, WorkspaceHistoryItem, FileHistoryItem } from '@shared/ipc.types'
 import { failFromError, ok } from '@shared/errors'
 
@@ -26,10 +27,18 @@ type PrismaLike = {
   }
 }
 
+export interface StoredBookmark {
+  id: string
+  path: string
+  label: string | null
+  createdAt: number
+}
+
 let prisma: PrismaLike | null = null
 let degraded = false
 let initPromise: Promise<void> | null = null
 const memory = new Map<string, string>()
+const memoryBookmarks = new Map<string, StoredBookmark[]>()
 
 /** 幂等建表语句，与 prisma/schema.prisma 对齐。 */
 const SCHEMA_SQL: string[] = [
@@ -105,7 +114,10 @@ async function doInitPersistence(): Promise<void> {
       PrismaClient: new (opts: { datasources: { db: { url: string } } }) => PrismaLike
     }
     const client = new mod.PrismaClient({ datasources: { db: { url: `file:${dbPath}` } } })
-    await Promise.all(SCHEMA_SQL.map((sql) => client.$executeRawUnsafe(sql)))
+    // 必须按顺序执行：索引/外键依赖前面创建的表。
+    for (const sql of SCHEMA_SQL) {
+      await client.$executeRawUnsafe(sql)
+    }
     prisma = client
     degraded = false
     console.log(`[persistence] prisma ready at ${dbPath}`)
@@ -242,5 +254,94 @@ export async function removeFileHistory(id: string): Promise<IpcResult<void>> {
     return ok(undefined)
   } catch (err) {
     return failFromError(err, '删除文件历史失败')
+  }
+}
+
+/* ---------- 书签 ---------- */
+
+async function ensureWorkspaceRow(client: PrismaLike, root: string): Promise<string> {
+  const rows = await client.$queryRaw<{ id: string }>`
+    SELECT "id" FROM "Workspace" WHERE "path" = ${root} LIMIT 1;`
+  if (rows[0]) return rows[0].id
+
+  const id = randomUUID()
+  await client.$executeRaw`
+    INSERT INTO "Workspace" ("id","name","path","pinned","lastOpenedAt","createdAt")
+    VALUES (${id},${basename(root) || root},${root},0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+    ON CONFLICT("path") DO NOTHING;`
+  const again = await client.$queryRaw<{ id: string }>`
+    SELECT "id" FROM "Workspace" WHERE "path" = ${root} LIMIT 1;`
+  return again[0]?.id ?? id
+}
+
+export async function listBookmarks(root: string): Promise<IpcResult<StoredBookmark[]>> {
+  await ensureReady()
+  if (!prisma) return ok(memoryBookmarks.get(root) ?? [])
+  try {
+    const rows = await prisma.$queryRaw<{ id: string; path: string; label: string | null; createdAt: string }>`
+      SELECT b."id" AS "id", b."path" AS "path", b."label" AS "label", b."createdAt" AS "createdAt"
+      FROM "Bookmark" b
+      JOIN "Workspace" w ON w."id" = b."workspaceId"
+      WHERE w."path" = ${root}
+      ORDER BY b."createdAt" ASC;`
+    return ok(rows.map((row) => ({
+      id: row.id,
+      path: row.path,
+      label: row.label,
+      createdAt: new Date(row.createdAt).getTime(),
+    })))
+  } catch (err) {
+    return failFromError(err, '读取书签失败')
+  }
+}
+
+export async function addBookmark(
+  root: string,
+  path: string,
+  label?: string,
+): Promise<IpcResult<void>> {
+  await ensureReady()
+  if (!prisma) {
+    const items = memoryBookmarks.get(root) ?? []
+    if (!items.some((item) => item.path === path)) {
+      items.push({
+        id: `${root}:${path}`,
+        path,
+        label: label ?? null,
+        createdAt: Date.now(),
+      })
+      memoryBookmarks.set(root, items)
+    }
+    return ok(undefined)
+  }
+  try {
+    const workspaceId = await ensureWorkspaceRow(prisma, root)
+    const id = randomUUID()
+    await prisma.$executeRaw`
+      INSERT INTO "Bookmark" ("id","path","label","workspaceId","createdAt")
+      VALUES (${id},${path},${label ?? null},${workspaceId},CURRENT_TIMESTAMP)
+      ON CONFLICT("workspaceId","path") DO UPDATE
+        SET "label" = COALESCE(excluded."label", "Bookmark"."label");`
+    return ok(undefined)
+  } catch (err) {
+    return failFromError(err, '添加书签失败')
+  }
+}
+
+export async function removeBookmark(root: string, path: string): Promise<IpcResult<void>> {
+  await ensureReady()
+  if (!prisma) {
+    const items = memoryBookmarks.get(root)
+    if (items) memoryBookmarks.set(root, items.filter((item) => item.path !== path))
+    return ok(undefined)
+  }
+  try {
+    await prisma.$executeRaw`
+      DELETE FROM "Bookmark"
+      WHERE "path" = ${path}
+        AND "workspaceId" IN (SELECT "id" FROM "Workspace" WHERE "path" = ${root});`
+    return ok(undefined)
+  } catch (err) {
+    return failFromError(err, '移除书签失败')
   }
 }
