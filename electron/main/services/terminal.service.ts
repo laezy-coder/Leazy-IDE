@@ -16,7 +16,11 @@ let nextSeq = 1
 
 function shellCommand(): { command: string; args: string[] } {
   if (process.platform === 'win32') {
-    return { command: process.env.ComSpec || 'cmd.exe', args: [] }
+    // /Q 关闭 cmd 对管道输入的整行回显，/K 先切到 UTF-8，均不产生启动横幅。
+    return {
+      command: process.env.ComSpec || 'cmd.exe',
+      args: ['/Q', '/K', 'chcp 65001>nul'],
+    }
   }
   return { command: process.env.SHELL || '/bin/bash', args: ['-i'] }
 }
@@ -60,10 +64,6 @@ export function createTerminal(
       sessions.delete(id)
       sendToWindow(getWindow, EV.terminalExit, { sessionId: id, code })
     })
-
-    if (process.platform === 'win32') {
-      proc.stdin.write('chcp 65001 >nul\r\n')
-    }
 
     return ok({ sessionId: id })
   } catch (err) {

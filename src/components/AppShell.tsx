@@ -77,6 +77,7 @@ export function AppShell() {
     height: number
   }>({ collapsed: true, tab: 'terminal', height: 220 })
   const bottomPanelLoadedRef = useRef(false)
+  const [terminalFocusRequest, setTerminalFocusRequest] = useState(0)
   const [explorerSections, setExplorerSections] = useState<Record<ExplorerSection, boolean>>({
     files: false,
     outline: true,
@@ -533,7 +534,7 @@ export function AppShell() {
       { id: 'open-history', category: '视图', label: '打开历史记录', run: () => editor.openHistory() },
       { id: 'panel-git', category: '视图', label: '显示源代码管理', run: () => handleActivityChange('git') },
       { id: 'toggle-bottom-panel', category: '视图', label: '切换底部面板', shortcut: 'Ctrl+`', run: () => setBottomPanel((prev) => ({ ...prev, collapsed: !prev.collapsed })) },
-      { id: 'bottom-terminal', category: '视图', label: '底部面板：终端', run: () => setBottomPanel((prev) => ({ ...prev, tab: 'terminal', collapsed: false })) },
+      { id: 'bottom-terminal', category: '视图', label: '底部面板：终端', run: () => { setTerminalFocusRequest((n) => n + 1); setBottomPanel((prev) => ({ ...prev, tab: 'terminal', collapsed: false })) } },
       { id: 'bottom-debug', category: '视图', label: '底部面板：调试', run: () => setBottomPanel((prev) => ({ ...prev, tab: 'debug', collapsed: false })) },
       { id: 'bottom-problems', category: '视图', label: '底部面板：报错', run: () => setBottomPanel((prev) => ({ ...prev, tab: 'problems', collapsed: false })) },
       { id: 'refresh', category: '视图', label: '刷新文件树', shortcut: 'Ctrl+R', run: () => handleCommand('refresh') },
@@ -937,7 +938,10 @@ const activeTab = editor.activeTab
 
           <BottomPanel
             activeTab={bottomPanel.tab}
-            onTabChange={(tab) => setBottomPanel((prev) => ({ ...prev, tab }))}
+            onTabChange={(tab) => {
+              if (tab === 'terminal') setTerminalFocusRequest((n) => n + 1)
+              setBottomPanel((prev) => ({ ...prev, tab }))
+            }}
             collapsed={bottomPanel.collapsed}
             onToggle={() =>
               setBottomPanel((prev) => ({ ...prev, collapsed: !prev.collapsed }))
@@ -957,6 +961,7 @@ const activeTab = editor.activeTab
                   workspacePath={workspace?.path ?? null}
                   themePreset={themePreset}
                   active={bottomPanel.tab === 'terminal'}
+                  focusRequest={terminalFocusRequest}
                 />
               </div>
             }
