@@ -1043,7 +1043,7 @@ const activeTab = editor.activeTab
         onToggleTheme={() => setThemePreset((prev) => toggleThemePreset(prev))}
         onSelectThemePreset={setThemePreset}
         onOpenSettings={() => setShowSettings(true)}
-        onOpenAi={() => setShowAi(true)}
+        onOpenAi={() => setShowAi((prev) => !prev)}
         onOpenWorkspace={handleOpenWorkspace}
         onOpenFile={() => void handleOpenFile()}
         onCommand={handleCommand}

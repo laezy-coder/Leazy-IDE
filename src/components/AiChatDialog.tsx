@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { ApiKeyStatus, ApiProvider } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
-import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { Icon } from './Icon'
 
 interface AiChatDialogProps {
@@ -53,8 +52,6 @@ export function AiChatDialog({ open, onClose, onConfigure }: AiChatDialogProps) 
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<ApiKeyStatus | null>(null)
   const [statusLoading, setStatusLoading] = useState(false)
-
-  useFocusTrap(dialogRef, open)
 
   const refreshStatus = useCallback(() => {
     const leazy = getLeazy()
@@ -166,10 +163,10 @@ export function AiChatDialog({ open, onClose, onConfigure }: AiChatDialogProps) 
   useEffect(() => {
     if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        handleClose()
-      }
+      if (event.key !== 'Escape') return
+      if (!dialogRef.current?.contains(event.target as Node)) return
+      event.preventDefault()
+      handleClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -250,19 +247,12 @@ export function AiChatDialog({ open, onClose, onConfigure }: AiChatDialogProps) 
   const modelLabel = status?.model || (status?.provider ? DEFAULT_MODEL[status.provider] : null)
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 pt-[7vh]"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) handleClose()
-      }}
+    <aside
+      ref={dialogRef}
+      role="dialog"
+      aria-label="Laezy AI 助手"
+      className="animate-drawer fixed bottom-7 right-0 top-11 z-40 flex w-[min(440px,92vw)] flex-col overflow-hidden border-l border-line bg-bg-panel shadow-2xl"
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Laezy AI 助手"
-        className="animate-pop flex h-[min(640px,82vh)] w-[min(680px,94vw)] flex-col overflow-hidden rounded-xl border border-line bg-bg-panel shadow-2xl"
-      >
         <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line-subtle px-4">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent">
             <Icon name="sparkles" size={15} />
@@ -403,7 +393,6 @@ export function AiChatDialog({ open, onClose, onConfigure }: AiChatDialogProps) 
             Enter 发送 · Shift+Enter 换行 · 对话内容只发送到你配置的模型服务
           </p>
         </div>
-      </div>
-    </div>
+    </aside>
   )
 }

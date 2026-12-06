@@ -126,7 +126,7 @@ Leazy_IDE/
 │  │  ├─ Skeleton.tsx         # 编辑器/文件树加载骨架
 │  │  ├─ LocationListDialog.tsx # 定义/引用结果弹窗
 │  │  ├─ ApiKeyDialog.tsx     # 可收起的 API Key 配置对话框
-│  │  ├─ AiChatDialog.tsx     # Laezy AI 对话窗口（流式回复）
+│  │  ├─ AiChatDialog.tsx     # Laezy AI 对话抽屉（右侧滑出，流式回复）
 │  │  ├─ SearchPanel.tsx      # 全局搜索/替换
 │  │  ├─ WorkflowOverview.tsx # 工作流概览
 │  │  ├─ FlowchartView.tsx    # SVG 流程图渲染
