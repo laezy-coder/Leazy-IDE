@@ -35,7 +35,7 @@ Leazy IDE 将「文件管理器 + 代码编辑器」合二为一：系统文件�
 | **底部面板** | 终端（真实 xterm 会话）/ 调试 / 报错标签、收起展开、拖拽调高、Ctrl+` 切换、偏好持久化 | ✅ |
 | **交互细节** | 撤销 Toast、统一焦点陷阱、32px 点击区域、空状态插画、加载骨架屏、动效 token 与 180ms 主题过渡 | ✅ |
 | **导航与布局** | 编辑器面包屑（点击目录以标签页打开）；侧栏宽度拖拽调整（双击复位 + 键盘微调），SQLite 持久化 | ✅ |
-| **模型接入** | Anthropic / OpenAI / 自定义兼容接口的 API Key 配置；可收起对话框，状态展示、替换、清除；主进程 safeStorage 加密存储，不向渲染层返回明文 | ✅ |
+| **模型接入** | Anthropic / OpenAI / 自定义兼容接口的 API Key 配置；内置 Laezy 对话窗口，流式回复、可停止/清空；主进程 safeStorage 加密存储，不向渲染层返回明文 | ✅ |
 | **工程质量** | Vitest 单元测试（56 用例）、GitHub Actions CI、electron-builder 打包 | ✅ |
 
 ---
@@ -102,7 +102,7 @@ Leazy_IDE/
 │  │  ├─ index.ts             # 应用入口
 │  │  ├─ window.ts            # 主窗口 + 面板窗口创建
 │  │  ├─ menu.ts              # 原生菜单
-│  │  ├─ services/            # fs / watcher / workspace / persistence / search / doc-sync / symbol / secret / bookmark / panel-bounds
+│  │  ├─ services/            # fs / watcher / workspace / persistence / search / doc-sync / symbol / secret / ai / bookmark / panel-bounds
 │  │  └─ ipc/registry.ts      # IPC handler 注册
 │  └─ preload/index.ts        # contextBridge 桥
 ├─ src/                       # 渲染层 (Next.js)
@@ -126,6 +126,7 @@ Leazy_IDE/
 │  │  ├─ Skeleton.tsx         # 编辑器/文件树加载骨架
 │  │  ├─ LocationListDialog.tsx # 定义/引用结果弹窗
 │  │  ├─ ApiKeyDialog.tsx     # 可收起的 API Key 配置对话框
+│  │  ├─ AiChatDialog.tsx     # Laezy AI 对话窗口（流式回复）
 │  │  ├─ SearchPanel.tsx      # 全局搜索/替换
 │  │  ├─ WorkflowOverview.tsx # 工作流概览
 │  │  ├─ FlowchartView.tsx    # SVG 流程图渲染

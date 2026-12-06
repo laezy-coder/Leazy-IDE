@@ -1,5 +1,9 @@
 // 渲染层可见的 API 契约（由 preload 实现并暴露到 window.leazy）。
 import type {
+  AiChatDeltaEvent,
+  AiChatDoneEvent,
+  AiChatErrorEvent,
+  AiChatInput,
   ApiKeySaveInput,
   ApiKeyStatus,
   AppCommand,
@@ -98,6 +102,11 @@ export interface LeazyApi {
     save(input: ApiKeySaveInput): Promise<IpcResult<ApiKeyStatus>>
     clear(): Promise<IpcResult<ApiKeyStatus>>
   }
+  ai: {
+    /** 发起一次对话；返回后由 ai:delta / ai:done / ai:error 事件流式推送。 */
+    chat(input: AiChatInput): Promise<IpcResult<{ requestId: string }>>
+    cancel(requestId: string): Promise<IpcResult<void>>
+  }
   search: {
     find(input: SearchQuery): Promise<IpcResult<SearchProgress>>
     replace(input: ReplaceQuery): Promise<IpcResult<ReplaceResult>>
@@ -162,6 +171,9 @@ export interface LeazyApi {
     onOpenPath(cb: (path: string) => void): () => void
     onTerminalData(cb: (payload: TerminalDataEvent) => void): () => void
     onTerminalExit(cb: (payload: TerminalExitEvent) => void): () => void
+    onAiDelta(cb: (payload: AiChatDeltaEvent) => void): () => void
+    onAiDone(cb: (payload: AiChatDoneEvent) => void): () => void
+    onAiError(cb: (payload: AiChatErrorEvent) => void): () => void
   }
 }
 

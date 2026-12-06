@@ -14,6 +14,7 @@ interface TitleBarProps {
   onToggleTheme: () => void
   onSelectThemePreset: (preset: ThemePresetId) => void
   onOpenSettings: () => void
+  onOpenAi: () => void
   onOpenWorkspace: () => void
   onOpenFile: () => void
   onCommand: (command: AppCommand) => void
@@ -92,6 +93,7 @@ export function TitleBar({
   onToggleTheme,
   onSelectThemePreset,
   onOpenSettings,
+  onOpenAi,
   onOpenWorkspace,
   onOpenFile,
   onCommand,
@@ -237,6 +239,16 @@ export function TitleBar({
         >
           <Icon name="file" size={13} />
           打开文件
+        </button>
+        <button
+          type="button"
+          onClick={onOpenAi}
+          disabled={!bridgeReady}
+          title="Laezy AI 助手"
+          className="btn gap-1.5"
+        >
+          <Icon name="sparkles" size={13} className="text-accent" />
+          Laezy
         </button>
         <span className="mx-1 h-5 w-px bg-line" />
         <button type="button" onClick={onToggleTheme} title="切换主题" className="icon-btn">

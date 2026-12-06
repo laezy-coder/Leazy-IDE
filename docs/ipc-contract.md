@@ -136,6 +136,15 @@ export type IpcErrorCode =
 | `history:removeWorkspace` | `{ id: string }` | `void` | 删除一条工作区历史 |
 | `history:removeFile` | `{ id: string }` | `void` | 删除一条文件历史 |
 
+### 3.9 ai（流式对话）
+
+| 通道 | 入参 | 返回 | 说明 |
+| --- | --- | --- | --- |
+| `ai:chat` | `AiChatInput` | `{ requestId: string }` | 立即返回；正文通过 `ai:delta` / `ai:done` / `ai:error` 推送。API Key 只在主进程解密使用 |
+| `ai:cancel` | `{ requestId: string }` | `void` | 中止一次进行中的请求 |
+
+> 服务商与模型来自 `secrets` 域保存的配置：Anthropic 走 Messages API，OpenAI / 自定义走 OpenAI 兼容的 `/chat/completions`。
+
 ---
 
 ## 4. 事件清单（main → renderer）
@@ -151,6 +160,9 @@ export type IpcErrorCode =
 | `window:unmaximize` | `void` | 窗口已还原 |
 | `panel:openInMain` | `string`（路径） | 面板请求主窗口打开某路径 |
 | `app:openPath` | `string`（路径） | 启动参数 / 二次启动带入的待打开路径 |
+| `ai:delta` | `AiChatDeltaEvent` | 一段增量文本 |
+| `ai:done` | `AiChatDoneEvent` | 回复完成，携带完整文本 |
+| `ai:error` | `AiChatErrorEvent` | 请求失败或被取消 |
 
 > v0.1 的 `search:result` / `search:done` / `workspace:removed` 事件在当前代码中**未使用**（检索改为单次 invoke），对应常量已从 `EV` 中移除。
 
@@ -183,6 +195,25 @@ export interface RecentFileMeta {
   workspaceId?: string;
   openedAt: number;
 }
+
+/* ---------- AI 对话 ---------- */
+
+export type AiChatRole = 'user' | 'assistant';
+
+export interface AiChatMessage {
+  role: AiChatRole;
+  content: string;
+}
+
+export interface AiChatInput {
+  requestId: string;
+  messages: AiChatMessage[];
+}
+
+export interface AiChatDeltaEvent { requestId: string; text: string }
+export interface AiChatDoneEvent { requestId: string; text: string }
+export interface AiChatErrorEvent { requestId: string; message: string; cancelled?: boolean }
+
 
 /* ---------- 读取 ---------- */
 export interface ReadTextResult {

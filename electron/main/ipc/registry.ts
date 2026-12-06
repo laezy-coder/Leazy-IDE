@@ -13,6 +13,7 @@ import * as terminal from '../services/terminal.service'
 import * as docSync from '../services/doc-sync.service'
 import * as symbols from '../services/symbol.service'
 import * as secrets from '../services/secret.service'
+import * as ai from '../services/ai.service'
 import * as bookmarks from '../services/bookmark.service'
 import {
   createMainWindow,
@@ -171,6 +172,14 @@ export function registerIpc(): void {
     secrets.saveApiKey(input),
   )
   ipcMain.handle(CH.secrets.clear, async () => secrets.clearApiKey())
+
+  // ai（对话流；API Key 只在主进程解密）
+  ipcMain.handle(CH.ai.chat, async (e, input: import('@shared/ipc.types').AiChatInput) =>
+    ai.startChat(e.sender, input),
+  )
+  ipcMain.handle(CH.ai.cancel, async (e, input: { requestId: string }) =>
+    ai.cancelChat(e.sender, input.requestId),
+  )
 
   // search
   ipcMain.handle(CH.search.find, async (_e, input: import('@shared/ipc.types').SearchQuery) =>

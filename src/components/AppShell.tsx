@@ -57,6 +57,7 @@ import { EmptyState } from './EmptyState'
 import { WorkspaceOpenDialog } from './WorkspaceOpenDialog'
 import { LocationListDialog } from './LocationListDialog'
 import { ApiKeyDialog } from './ApiKeyDialog'
+import { AiChatDialog } from './AiChatDialog'
 import { useUndo } from './UndoProvider'
 
 import { DebugPanel } from './DebugPanel'
@@ -105,6 +106,7 @@ export function AppShell() {
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [showApiKey, setShowApiKey] = useState(false)
+  const [showAi, setShowAi] = useState(false)
   const [activePanel, setActivePanel] = useState<ActivityPanel>('workflow')
   const [themePreset, setThemePreset] = useState<ThemePresetId>(DEFAULT_THEME_PRESET)
   const [accentColor, setAccentColor] = useState<string | null>(null)
@@ -908,6 +910,7 @@ export function AppShell() {
         run: () => setThemePreset(preset.id),
       })),
       { id: 'settings', category: '视图', label: '打开设置', run: () => handleCommand('open-settings') },
+      { id: 'ai-chat', category: 'AI', label: '打开 Laezy 对话', run: () => setShowAi(true) },
       { id: 'api-key', category: '设置', label: '配置模型 API Key', run: () => setShowApiKey(true) },
       { id: 'find', category: '编辑', label: '在文件中查找…', shortcut: 'Ctrl+F', run: () => handleCommand('find-in-files') },
       { id: 'next-tab', category: '标签', label: '下一个标签', shortcut: 'Ctrl+Tab', run: () => handleCommand('next-tab') },
@@ -1040,6 +1043,7 @@ const activeTab = editor.activeTab
         onToggleTheme={() => setThemePreset((prev) => toggleThemePreset(prev))}
         onSelectThemePreset={setThemePreset}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenAi={() => setShowAi(true)}
         onOpenWorkspace={handleOpenWorkspace}
         onOpenFile={() => void handleOpenFile()}
         onCommand={handleCommand}
@@ -1463,6 +1467,15 @@ const activeTab = editor.activeTab
           />
 
           <ApiKeyDialog open={showApiKey} onClose={() => setShowApiKey(false)} />
+
+          <AiChatDialog
+            open={showAi}
+            onClose={() => setShowAi(false)}
+            onConfigure={() => {
+              setShowAi(false)
+              setShowApiKey(true)
+            }}
+          />
 
           {pendingWorkspace && (
             <WorkspaceOpenDialog

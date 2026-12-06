@@ -314,6 +314,8 @@ export interface ApiKeyStatus {
   configured: boolean
   provider: ApiProvider | null
   baseUrl: string | null
+  /** 用户指定的模型名；null 表示使用服务商默认模型。 */
+  model: string | null
   updatedAt: number | null
   encryptionAvailable: boolean
 }
@@ -322,4 +324,35 @@ export interface ApiKeySaveInput {
   provider: ApiProvider
   apiKey: string
   baseUrl?: string | null
+  model?: string | null
+}
+
+/* ---------- AI 对话 ---------- */
+
+export type AiChatRole = 'user' | 'assistant'
+
+export interface AiChatMessage {
+  role: AiChatRole
+  content: string
+}
+
+export interface AiChatInput {
+  requestId: string
+  messages: AiChatMessage[]
+}
+
+export interface AiChatDeltaEvent {
+  requestId: string
+  text: string
+}
+
+export interface AiChatDoneEvent {
+  requestId: string
+  text: string
+}
+
+export interface AiChatErrorEvent {
+  requestId: string
+  message: string
+  cancelled?: boolean
 }

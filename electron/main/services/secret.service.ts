@@ -7,12 +7,15 @@ import { fail, failFromError, ok } from '@shared/errors'
 const SECRET_FILE = 'api-secret.json'
 const MAX_KEY_LENGTH = 8192
 const MAX_BASE_URL_LENGTH = 2048
+const MAX_MODEL_LENGTH = 200
 const PROVIDERS: ApiProvider[] = ['anthropic', 'openai', 'custom']
 
 interface StoredSecret {
   version: 1
   provider: ApiProvider
   baseUrl: string | null
+  /** 可选模型名；null 使用服务商默认模型。 */
+  model: string | null
   /** safeStorage 加密后的 base64，明文永不落盘。 */
   key: string
   updatedAt: number
@@ -46,6 +49,7 @@ async function readStored(): Promise<StoredSecret | null> {
       version: 1,
       provider: parsed.provider,
       baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : null,
+      model: typeof parsed.model === 'string' ? parsed.model : null,
       key: parsed.key,
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
     }
@@ -66,6 +70,7 @@ function toStatus(secret: StoredSecret | null): ApiKeyStatus {
     configured: Boolean(secret?.key),
     provider: secret?.provider ?? null,
     baseUrl: secret?.baseUrl ?? null,
+    model: secret?.model ?? null,
     updatedAt: secret?.updatedAt ?? null,
     encryptionAvailable: encryptionAvailable(),
   }
@@ -96,6 +101,12 @@ export async function saveApiKey(input: ApiKeySaveInput): Promise<IpcResult<ApiK
   }
   const baseUrl = baseUrlInput ? baseUrlInput.replace(/\/+$/, '') : null
 
+  const modelInput = typeof input.model === 'string' ? input.model.trim() : ''
+  if (modelInput.length > MAX_MODEL_LENGTH) {
+    return fail('E_INTERNAL', '模型名称过长')
+  }
+  const model = modelInput || null
+
   if (!encryptionAvailable()) {
     return fail('E_INTERNAL', '当前系统不支持安全存储，无法保存 API Key')
   }
@@ -106,6 +117,7 @@ export async function saveApiKey(input: ApiKeySaveInput): Promise<IpcResult<ApiK
       version: 1,
       provider: input.provider,
       baseUrl,
+      model,
       key: encrypted,
       updatedAt: Date.now(),
     }
@@ -129,14 +141,19 @@ export async function clearApiKey(): Promise<IpcResult<ApiKeyStatus>> {
  * 主进程内部读取解密后的 Key（供后续模型调用使用），
  * 不通过 IPC 暴露给渲染层。
  */
-export async function getApiKey(): Promise<{ provider: ApiProvider; baseUrl: string | null; key: string } | null> {
+export async function getApiKey(): Promise<{
+  provider: ApiProvider
+  baseUrl: string | null
+  model: string | null
+  key: string
+} | null> {
   if (!encryptionAvailable()) return null
   const stored = await readStored()
   if (!stored) return null
   try {
     const key = safeStorage.decryptString(Buffer.from(stored.key, 'base64'))
     if (!key) return null
-    return { provider: stored.provider, baseUrl: stored.baseUrl, key }
+    return { provider: stored.provider, baseUrl: stored.baseUrl, model: stored.model, key }
   } catch {
     return null
   }

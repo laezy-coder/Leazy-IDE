@@ -17,6 +17,12 @@ const PROVIDERS: { id: ApiProvider; label: string; hint: string }[] = [
   { id: 'custom', label: '自定义', hint: 'OpenAI 兼容接口，请填写完整服务地址' },
 ]
 
+const MODEL_HINTS: Record<ApiProvider, string> = {
+  anthropic: '留空使用 claude-opus-5-5',
+  openai: '留空使用 gpt-4o-mini',
+  custom: '填写服务商提供的模型名，留空使用 gpt-4o-mini',
+}
+
 function providerLabel(provider: ApiProvider | null): string {
   return PROVIDERS.find((item) => item.id === provider)?.label ?? '未选择'
 }
@@ -29,6 +35,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
   const [provider, setProvider] = useState<ApiProvider>('anthropic')
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
+  const [model, setModel] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -60,6 +67,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
       setStatus(res.data)
       if (res.data.provider) setProvider(res.data.provider)
       setBaseUrl(res.data.baseUrl ?? '')
+      setModel(res.data.model ?? '')
     })
   }, [open])
 
@@ -97,6 +105,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
         provider,
         apiKey: trimmed,
         baseUrl: provider === 'custom' ? baseUrl.trim() : null,
+        model: model.trim() || null,
       })
       if (!res.ok) {
         setError(res.error.message)
@@ -109,7 +118,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
     } finally {
       setSaving(false)
     }
-  }, [apiKey, baseUrl, provider])
+  }, [apiKey, baseUrl, model, provider])
 
   const handleClear = useCallback(async () => {
     const leazy = getLeazy()
@@ -126,6 +135,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
       }
       setStatus(res.data)
       setBaseUrl('')
+      setModel('')
       setSuccess('API Key 已清除')
     } finally {
       setSaving(false)
@@ -194,6 +204,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
             ) : status?.configured ? (
               <span className="text-fg">
                 已配置 {providerLabel(status.provider)}
+                {status.model && <span className="text-fg-muted"> · {status.model}</span>}
                 {status.updatedAt && (
                   <span className="text-fg-subtle"> · {new Date(status.updatedAt).toLocaleString()}</span>
                 )}
@@ -255,6 +266,22 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
               />
             </label>
           )}
+
+          <label className="block">
+            <span className="mb-1.5 flex items-center justify-between text-[11px] text-fg-muted">
+              <span>模型</span>
+              <span className="text-[10px] text-fg-subtle">可选</span>
+            </span>
+            <input
+              type="text"
+              className="field font-mono"
+              value={model}
+              onChange={(event) => setModel(event.target.value)}
+              placeholder={MODEL_HINTS[provider]}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </label>
 
           <label className="block">
             <span className="mb-1.5 flex items-center justify-between text-[11px] text-fg-muted">

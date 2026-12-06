@@ -53,6 +53,10 @@ export const CH = {
     save: 'secrets:save',
     clear: 'secrets:clear',
   },
+  ai: {
+    chat: 'ai:chat',
+    cancel: 'ai:cancel',
+  },
   bookmarks: {
     list: 'bookmarks:list',
     add: 'bookmarks:add',
@@ -120,4 +124,7 @@ export const EV = {
   openPath: 'app:openPath',
   terminalData: 'terminal:data',
   terminalExit: 'terminal:exit',
+  aiDelta: 'ai:delta',
+  aiDone: 'ai:done',
+  aiError: 'ai:error',
 } as const

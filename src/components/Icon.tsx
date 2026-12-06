@@ -9,7 +9,7 @@ export type IconName =
   | 'edit' | 'trash' | 'check' | 'ellipsis'
   | 'window-minimize' | 'window-maximize' | 'window-restore'
   | 'popout' | 'merge' | 'history' | 'git' | 'terminal' | 'debug' | 'problems' | 'key'
-  | 'star' | 'diff'
+  | 'star' | 'diff' | 'sparkles' | 'send'
 
 const PATHS: Record<IconName, string> = {
   folder: 'M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z',
@@ -57,6 +57,8 @@ const PATHS: Record<IconName, string> = {
   key: 'M21 2l-2 2 M11 13.5l-8 8 M14.5 7.5a3.5 3.5 0 1 1-7 7 3.5 3.5 0 0 1 7-7z M16 6l2 2 M18 4l2 2',
   star: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
   diff: 'M9 3v18 M6 6l3-3 3 3 M15 21V3 M18 18l-3 3-3-3',
+  sparkles: 'M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z M5 3l.7 1.8L7.5 5.5l-1.8.7L5 8l-.7-1.8L2.5 5.5l1.8-.7z',
+  send: 'M22 2L11 13 M22 2l-7 20-4-9-9-4z',
 }
 
 const FILLED: Set<IconName> = new Set(['folder', 'folder-open'])

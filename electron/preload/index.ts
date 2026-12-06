@@ -110,6 +110,10 @@ const api: LeazyApi = {
     save: (input) => ipcRenderer.invoke(CH.secrets.save, input),
     clear: () => ipcRenderer.invoke(CH.secrets.clear),
   },
+  ai: {
+    chat: (input) => ipcRenderer.invoke(CH.ai.chat, input),
+    cancel: (requestId) => ipcRenderer.invoke(CH.ai.cancel, { requestId }),
+  },
   events: {
     onWatcherChange: (cb) => subscribe<WatcherBatch>(EV.watcherChange, cb),
     onWatcherReady: (cb) => subscribe<{ workspaceId: string }>(EV.watcherReady, cb),
@@ -122,6 +126,9 @@ const api: LeazyApi = {
     onOpenPath: (cb) => subscribe<string>(EV.openPath, cb),
     onTerminalData: (cb) => subscribe<import('@shared/ipc.types').TerminalDataEvent>(EV.terminalData, cb),
     onTerminalExit: (cb) => subscribe<import('@shared/ipc.types').TerminalExitEvent>(EV.terminalExit, cb),
+    onAiDelta: (cb) => subscribe<import('@shared/ipc.types').AiChatDeltaEvent>(EV.aiDelta, cb),
+    onAiDone: (cb) => subscribe<import('@shared/ipc.types').AiChatDoneEvent>(EV.aiDone, cb),
+    onAiError: (cb) => subscribe<import('@shared/ipc.types').AiChatErrorEvent>(EV.aiError, cb),
   },
 }
 
