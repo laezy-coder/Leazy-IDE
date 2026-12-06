@@ -1,0 +1,25 @@
+const e = require('electron')
+
+module.exports = {
+  app: e.app,
+  BrowserWindow: e.BrowserWindow,
+  Menu: e.Menu,
+  MenuItem: e.MenuItem,
+  dialog: e.dialog,
+  shell: e.shell,
+  ipcMain: e.ipcMain,
+  ipcRenderer: e.ipcRenderer,
+  contextBridge: e.contextBridge,
+  crashReporter: e.crashReporter,
+  nativeImage: e.nativeImage,
+  Tray: e.Tray,
+  clipboard: e.clipboard,
+  globalShortcut: e.globalShortcut,
+  session: e.session,
+  protocol: e.protocol,
+  net: e.net,
+  powerMonitor: e.powerMonitor,
+  screen: e.screen,
+  systemPreferences: e.systemPreferences,
+  webContents: e.webContents,
+}

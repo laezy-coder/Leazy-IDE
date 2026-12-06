@@ -1,0 +1,97 @@
+// Leazy IDE — Prisma Schema（初稿 v0.1）
+// 用途：持久化「应用状态」（工作区、最近文件、设置、搜索历史、书签、会话）。
+// 注意：不索引用户的文件内容本身；文件内容始终以其在磁盘上的真实状态为准。
+//
+// 运行说明：
+// - 数据库为 SQLite，运行时位于 Electron 的 userData 目录，例如：
+//     Windows: %APPDATA%/Leazy IDE/leazy.db
+// - DATABASE_URL 在 Electron 主进程启动早期注入（在 new PrismaClient() 之前）：
+//     process.env.DATABASE_URL = `file:${path.join(app.getPath('userData'), 'leazy.db')}`
+// - 开发环境可使用 prisma/schema.prisma 同级 .env 中的 DATABASE_URL。
+// - 时间字段一律存 UTC，展示时由渲染层做本地化。
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// 用户显式打开的工作区（文件夹）。可同时存在多个。
+model Workspace {
+  id           String   @id @default(cuid())
+  name         String                    // 展示名，默认取路径最后一段
+  path         String   @unique          // 规范化后的绝对真实路径
+  pinned       Boolean  @default(false)  // 是否固定在工作区列表顶部
+  lastOpenedAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  recentFiles  RecentFile[]
+  bookmarks    Bookmark[]
+  sessions     EditorSession[]
+}
+
+/// 最近打开的文件（跨工作区也可记录；临时文件模式的记录 workspaceId 为空）。
+model RecentFile {
+  id          String    @id @default(cuid())
+  path        String
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  openedAt    DateTime  @default(now())
+
+  @@unique([workspaceId, path])          // 同一工作区内同一路径只保留一条，打开时更新 openedAt
+  @@index([openedAt])
+}
+
+/// 键值对设置（主题、字体、行为开关等）。值统一以字符串存储，复杂值用 JSON 字符串。
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  // 约定键（示例，非全部）：
+  //   ui.theme            = "dark" | "light" | "system"
+  //   editor.fontFamily   = "JetBrains Mono"
+  //   editor.fontSize     = "14"
+  //   editor.tabSize      = "2"
+  //   fs.includeHidden    = "false"
+  //   fs.largeFileThresholdBytes = "5242880"
+  //   search.engine       = "ripgrep" | "node"
+}
+
+/// 搜索历史，用于面板快速回填。
+model SearchHistory {
+  id        String   @id @default(cuid())
+  keyword   String
+  isRegex   Boolean  @default(false)
+  scopePath String?                      // 搜索范围（工作区根或子目录）
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// 书签：标记常用文件或目录。
+model Bookmark {
+  id          String    @id @default(cuid())
+  path        String
+  label       String?
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([workspaceId, path])
+}
+
+/// 编辑器会话（用于 M7+ 的会话恢复：重启后还原打开的标签与光标位置）。
+model EditorSession {
+  id           String    @id @default(cuid())
+  workspaceId  String?
+  workspace    Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tabsJson     String                     // JSON：[{ path, active, cursor:{line,column}, scrollTop }]
+  activeTabId  String?
+  updatedAt    DateTime  @updatedAt
+
+  @@index([workspaceId])
+}

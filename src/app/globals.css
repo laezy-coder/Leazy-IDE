@@ -1,0 +1,393 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Leazy design tokens ───────────────────────────────────────────── */
+:root {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', Inter, ui-sans-serif, system-ui,
+    -apple-system, 'Helvetica Neue', Arial, 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', 'Fira Code', Consolas, 'Courier New',
+    monospace;
+}
+
+:root,
+.dark {
+  color-scheme: dark;
+
+  --bg-base: #1f1f1f;
+  --bg-panel: #181818;
+  --bg-elevated: #252526;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(255, 255, 255, 0.1);
+
+  --line: #2b2b2b;
+  --line-subtle: #232323;
+
+  --fg: #cccccc;
+  --fg-muted: #9d9d9d;
+  --fg-subtle: #6e7681;
+
+  --accent: #d97757;
+  --accent-hover: #e08c70;
+  --accent-fg: #1a0f0b;
+  --accent-soft: rgba(217, 119, 87, 0.14);
+  --ring: rgba(217, 119, 87, 0.55);
+
+  --danger: #f85149;
+  --warn: #cca700;
+  --ok: #3fb950;
+
+  --link: #4daafc;
+  --overlay: rgba(12, 12, 12, 0.58);
+  --on-color: #ffffff;
+  --tool-window-header: #181818;
+  --editor-surface: #1f1f1f;
+
+  --flow-idle: #6e7681;
+  --flow-active: #d97757;
+  --flow-done: #3fb950;
+  --flow-error: #f85149;
+
+  --shadow-soft: rgba(0, 0, 0, 0.55);
+}
+
+.light {
+  color-scheme: light;
+
+  --bg-base: #ffffff;
+  --bg-panel: #f8f8f8;
+  --bg-elevated: #f3f3f3;
+  --bg-hover: rgba(0, 0, 0, 0.045);
+  --bg-active: rgba(0, 0, 0, 0.075);
+
+  --line: #e5e5e5;
+  --line-subtle: #eeeeee;
+
+  --fg: #3b3b3b;
+  --fg-muted: #616161;
+  --fg-subtle: #767676;
+
+  --accent: #b45309;
+  --accent-hover: #9a4608;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(180, 83, 9, 0.1);
+  --ring: rgba(180, 83, 9, 0.45);
+
+  --danger: #c72e0f;
+  --warn: #bf8803;
+  --ok: #1f883d;
+
+  --link: #005fb8;
+  --overlay: rgba(30, 30, 26, 0.32);
+  --on-color: #ffffff;
+  --tool-window-header: #f8f8f8;
+  --editor-surface: #ffffff;
+
+  --flow-idle: #767676;
+  --flow-active: #b45309;
+  --flow-done: #1f883d;
+  --flow-error: #c72e0f;
+
+  --shadow-soft: rgba(15, 15, 12, 0.16);
+}
+
+/* 预设主题：强调色家族与纸感表面 */
+html[data-theme-preset='blue-dark'] {
+  --accent: #0078d4;
+  --accent-hover: #026ec1;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(0, 120, 212, 0.16);
+  --ring: rgba(0, 120, 212, 0.55);
+  --flow-active: #0078d4;
+}
+
+html[data-theme-preset='blue-light'] {
+  --accent: #005fb8;
+  --accent-hover: #0258a8;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(0, 95, 184, 0.1);
+  --ring: rgba(0, 95, 184, 0.45);
+  --flow-active: #005fb8;
+}
+
+html[data-theme-preset='paper-light'] {
+  --bg-base: #fafaf9;
+  --bg-panel: #f2f2ee;
+  --bg-elevated: #eaeae4;
+  --tool-window-header: #f2f2ee;
+  --editor-surface: #fafaf9;
+}
+
+html[data-theme-preset='darcula-dark'] {
+  --bg-base: #282828;
+  --bg-panel: #3c3f41;
+  --bg-elevated: #45494a;
+  --bg-hover: rgba(255, 255, 255, 0.07);
+  --bg-active: rgba(255, 255, 255, 0.11);
+
+  --line: #515151;
+  --line-subtle: #323232;
+
+  --fg: #bbbbbb;
+  --fg-muted: #808080;
+  --fg-subtle: #777777;
+
+  --accent: #4a88c7;
+  --accent-hover: #589df6;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(74, 136, 199, 0.2);
+  --ring: rgba(88, 157, 246, 0.55);
+
+  --danger: #f85149;
+  --warn: #cca700;
+  --ok: #3fb950;
+
+  --link: #589df6;
+  --overlay: rgba(18, 18, 18, 0.55);
+  --tool-window-header: #3b4754;
+  --editor-surface: #282828;
+
+  --flow-idle: #808080;
+  --flow-active: #4a88c7;
+  --flow-done: #3fb950;
+  --flow-error: #f85149;
+
+  --shadow-soft: rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme-preset='darcula-light'] {
+  --bg-base: #ffffff;
+  --bg-panel: #f2f2f2;
+  --bg-elevated: #f7f7f7;
+  --bg-hover: rgba(0, 0, 0, 0.045);
+  --bg-active: rgba(0, 0, 0, 0.075);
+
+  --line: #d1d1d1;
+  --line-subtle: #d9d9d9;
+
+  --fg: #000000;
+  --fg-muted: #808080;
+  --fg-subtle: #8c8c8c;
+
+  --accent: #3574f0;
+  --accent-hover: #2463d4;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(53, 116, 240, 0.12);
+  --ring: rgba(53, 116, 240, 0.45);
+
+  --danger: #c72e0f;
+  --warn: #bf8803;
+  --ok: #1f883d;
+
+  --link: #2470b3;
+  --overlay: rgba(20, 20, 20, 0.28);
+  --tool-window-header: #e2e6ec;
+  --editor-surface: #ffffff;
+
+  --flow-idle: #808080;
+  --flow-active: #3574f0;
+  --flow-done: #1f883d;
+  --flow-error: #c72e0f;
+
+  --shadow-soft: rgba(15, 15, 12, 0.16);
+}
+
+/* 流程状态徽标 / 指示点 */
+.bg-flow-idle { background-color: var(--flow-idle); }
+.bg-flow-active { background-color: var(--flow-active); }
+.bg-flow-done { background-color: var(--flow-done); }
+.bg-flow-error { background-color: var(--flow-error); }
+
+/* ── Base ──────────────────────────────────────────────────────────── */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background-color: var(--bg-base);
+  color: var(--fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* 细滚动条 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-subtle);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+select {
+  color-scheme: inherit;
+}
+
+/* ── Primitives ────────────────────────────────────────────────────── */
+@layer components {
+  .btn {
+    @apply inline-flex h-7 shrink-0 select-none items-center justify-center gap-1.5 rounded-md
+      border border-line bg-bg-elevated px-2.5 text-xs font-medium text-fg
+      transition duration-150 ease-out hover:bg-bg-hover active:scale-[0.98]
+      disabled:pointer-events-none disabled:opacity-45;
+  }
+  .btn-primary {
+    @apply border-transparent bg-accent text-accent-fg hover:bg-accent-hover;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-fg-muted hover:bg-bg-hover hover:text-fg;
+  }
+  .btn-danger {
+    @apply border-transparent bg-danger text-white hover:opacity-90;
+  }
+  .icon-btn {
+    @apply inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted
+      transition duration-150 ease-out hover:bg-bg-hover hover:text-fg active:scale-95
+      disabled:pointer-events-none disabled:opacity-45;
+  }
+  .field {
+    @apply h-7 w-full rounded-md border border-line bg-bg-base px-2 text-xs text-fg
+      outline-none transition duration-150 placeholder:text-fg-subtle focus:border-accent;
+  }
+  .field:focus {
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .kbd {
+    @apply inline-flex h-5 min-w-[20px] items-center justify-center rounded border border-line
+      bg-bg-elevated px-1 font-mono text-[10px] font-medium text-fg-muted;
+  }
+  .menu-surface {
+    @apply rounded-lg border border-line bg-bg-panel p-1 shadow-menu;
+  }
+  .menu-item {
+    @apply flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-fg
+      transition-colors duration-100 hover:bg-bg-hover;
+  }
+  .menu-item-danger {
+    @apply text-danger hover:bg-bg-hover;
+  }
+  .eyebrow {
+    @apply text-[10px] font-semibold uppercase tracking-[0.09em] text-fg-subtle;
+  }
+  .card-hover {
+    @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:shadow-panel;
+  }
+  .divider {
+    @apply my-1 h-px bg-line-subtle;
+  }
+}
+
+/* 窗口拖拽区域 */
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* ── Markdown 预览 ─────────────────────────────────────────────────── */
+.md-body {
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.md-body h1 { font-size: 1.8em; font-weight: 700; margin: 0.6em 0 0.4em; border-bottom: 1px solid var(--line); padding-bottom: 0.2em; }
+.md-body h2 { font-size: 1.5em; font-weight: 700; margin: 0.6em 0 0.4em; border-bottom: 1px solid var(--line); padding-bottom: 0.2em; }
+.md-body h3 { font-size: 1.25em; font-weight: 600; margin: 0.6em 0 0.4em; }
+.md-body h4 { font-size: 1.1em; font-weight: 600; margin: 0.6em 0 0.4em; }
+.md-body h5 { font-size: 1em; font-weight: 600; margin: 0.6em 0 0.4em; }
+.md-body h6 { font-size: 0.9em; font-weight: 600; margin: 0.6em 0 0.4em; color: var(--fg-muted); }
+.md-body p { margin: 0.5em 0; }
+.md-body a { color: var(--link); text-decoration: none; }
+.md-body a:hover { text-decoration: underline; }
+.md-body strong { font-weight: 700; }
+.md-body em { font-style: italic; }
+.md-body del { text-decoration: line-through; opacity: 0.7; }
+.md-body code {
+  background: var(--bg-elevated);
+  border-radius: 4px;
+  padding: 0.15em 0.4em;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+.md-body pre {
+  background: var(--bg-base);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.8em 1em;
+  overflow-x: auto;
+  margin: 0.6em 0;
+}
+.md-body pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.88em;
+}
+.md-body ul { list-style: disc; padding-left: 1.5em; margin: 0.5em 0; }
+.md-body ol { list-style: decimal; padding-left: 1.5em; margin: 0.5em 0; }
+.md-body li { margin: 0.2em 0; }
+.md-body blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 1em;
+  margin: 0.6em 0;
+  color: var(--fg-muted);
+}
+.md-body hr { border: none; border-top: 1px solid var(--line); margin: 1em 0; }
+.md-body img { border-radius: 6px; max-width: 100%; }
+
+/* ── Motion ────────────────────────────────────────────────────────── */
+@keyframes leazy-fade-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-pop {
+  animation: leazy-fade-in 160ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
