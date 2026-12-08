@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import type { IpcResult, WorkspaceHistoryItem, FileHistoryItem } from '@shared/ipc.types'
 import { failFromError, ok } from '@shared/errors'
+import { m } from '../i18n'
 
 /**
  * 应用状态持久化（Prisma + SQLite）。
@@ -139,7 +140,7 @@ export async function getSetting(key: string): Promise<IpcResult<string | null>>
     const row = await prisma.setting.findUnique({ where: { key } })
     return ok(row?.value ?? null)
   } catch (err) {
-    return failFromError(err, '读取设置失败')
+    return failFromError(err, m('mainProcess.readSettingsFailed'))
   }
 }
 
@@ -153,7 +154,7 @@ export async function setSetting(key: string, value: string): Promise<IpcResult<
     await prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } })
     return ok(undefined)
   } catch (err) {
-    return failFromError(err, '写入设置失败')
+    return failFromError(err, m('mainProcess.writeSettingsFailed'))
   }
 }
 
@@ -164,7 +165,7 @@ export async function allSettings(): Promise<IpcResult<Record<string, string>>> 
     const rows = await prisma.setting.findMany()
     return ok(Object.fromEntries(rows.map((r) => [r.key, r.value])))
   } catch (err) {
-    return failFromError(err, '读取设置失败')
+    return failFromError(err, m('mainProcess.readSettingsFailed'))
   }
 }
 /* ---------- 工作区历史 ---------- */
@@ -180,7 +181,7 @@ export async function recordWorkspaceOpen(name: string, path: string): Promise<I
       ON CONFLICT("path") DO UPDATE SET "lastOpenedAt"=CURRENT_TIMESTAMP,"name"=excluded."name";`
     return ok(id)
   } catch (err) {
-    return failFromError(err, '记录工作区失败')
+    return failFromError(err, m('mainProcess.recordWorkspaceFailed'))
   }
 }
 
@@ -197,7 +198,7 @@ export async function listRecentWorkspaces(limit = 20): Promise<IpcResult<Worksp
       lastOpenedAt: new Date(r.lastOpenedAt).getTime(),
     })))
   } catch (err) {
-    return failFromError(err, '查询工作区历史失败')
+    return failFromError(err, m('mainProcess.queryWorkspaceHistoryFailed'))
   }
 }
 
@@ -208,7 +209,7 @@ export async function removeWorkspaceHistory(id: string): Promise<IpcResult<void
     await prisma.$executeRaw`DELETE FROM "Workspace" WHERE "id" = ${id};`
     return ok(undefined)
   } catch (err) {
-    return failFromError(err, '删除工作区历史失败')
+    return failFromError(err, m('mainProcess.deleteWorkspaceHistoryFailed'))
   }
 }
 
@@ -225,7 +226,7 @@ export async function addRecentFile(path: string, workspaceId?: string): Promise
       ON CONFLICT("workspaceId","path") DO UPDATE SET "openedAt"=CURRENT_TIMESTAMP;`
     return ok(undefined)
   } catch (err) {
-    return failFromError(err, '记录文件历史失败')
+    return failFromError(err, m('mainProcess.recordFileHistoryFailed'))
   }
 }
 
@@ -242,7 +243,7 @@ export async function listRecentFiles(limit = 50): Promise<IpcResult<FileHistory
       openedAt: new Date(r.openedAt).getTime(),
     })))
   } catch (err) {
-    return failFromError(err, '查询文件历史失败')
+    return failFromError(err, m('mainProcess.queryFileHistoryFailed'))
   }
 }
 
@@ -253,7 +254,7 @@ export async function removeFileHistory(id: string): Promise<IpcResult<void>> {
     await prisma.$executeRaw`DELETE FROM "RecentFile" WHERE "id" = ${id};`
     return ok(undefined)
   } catch (err) {
-    return failFromError(err, '删除文件历史失败')
+    return failFromError(err, m('mainProcess.deleteFileHistoryFailed'))
   }
 }
 
@@ -291,7 +292,7 @@ export async function listBookmarks(root: string): Promise<IpcResult<StoredBookm
       createdAt: new Date(row.createdAt).getTime(),
     })))
   } catch (err) {
-    return failFromError(err, '读取书签失败')
+    return failFromError(err, m('mainProcess.readBookmarksFailed'))
   }
 }
 
@@ -324,7 +325,7 @@ export async function addBookmark(
         SET "label" = COALESCE(excluded."label", "Bookmark"."label");`
     return ok(undefined)
   } catch (err) {
-    return failFromError(err, '添加书签失败')
+    return failFromError(err, m('mainProcess.addBookmarkFailed'))
   }
 }
 
@@ -342,6 +343,6 @@ export async function removeBookmark(root: string, path: string): Promise<IpcRes
         AND "workspaceId" IN (SELECT "id" FROM "Workspace" WHERE "path" = ${root});`
     return ok(undefined)
   } catch (err) {
-    return failFromError(err, '移除书签失败')
+    return failFromError(err, m('mainProcess.removeBookmarkFailed'))
   }
 }

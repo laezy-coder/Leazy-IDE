@@ -7,6 +7,7 @@ import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { IpcResult } from '@shared/ipc.types'
 import { fail, failFromError, ok } from '@shared/errors'
+import { m } from '../i18n'
 
 const execFile = promisify(execFileCallback)
 
@@ -59,7 +60,7 @@ function psQuote(value: string): string {
 /** 下载 Everything 官方命令行工具 es.exe（一次性，约 500 KB）。 */
 export async function installEverythingCli(): Promise<IpcResult<string>> {
   if (process.platform !== 'win32') {
-    return fail('E_INTERNAL', 'Everything 索引仅支持 Windows')
+    return fail('E_INTERNAL', m('mainProcess.everythingWindowsOnly'))
   }
 
   const target = installedEverythingCliPath()
@@ -69,11 +70,11 @@ export async function installEverythingCli(): Promise<IpcResult<string>> {
   try {
     const response = await net.fetch(CLI_URL, { redirect: 'follow' })
     if (!response.ok) {
-      return fail('E_INTERNAL', `下载 es.exe 失败（HTTP ${response.status}）`)
+      return fail('E_INTERNAL', m('mainProcess.downloadEsFailed', { status: response.status }))
     }
     const zip = Buffer.from(await response.arrayBuffer())
     if (sha256(zip) !== CLI_ZIP_SHA256) {
-      return fail('E_INTERNAL', '下载包校验失败，已中止安装')
+      return fail('E_INTERNAL', m('mainProcess.packageChecksumFailed'))
     }
 
     const zipPath = join(workDir, `ES-${CLI_VERSION}.zip`)
@@ -95,17 +96,17 @@ export async function installEverythingCli(): Promise<IpcResult<string>> {
 
     const extracted = await findFile(extractDir, 'es.exe', 3)
     if (!extracted) {
-      return fail('E_INTERNAL', '下载包中未找到 es.exe')
+      return fail('E_INTERNAL', m('mainProcess.esMissingInPackage'))
     }
     if (!(await isTrustedCli(extracted))) {
-      return fail('E_INTERNAL', 'es.exe 校验失败，已中止安装')
+      return fail('E_INTERNAL', m('mainProcess.esChecksumFailed'))
     }
 
     await fsp.mkdir(dirname(target), { recursive: true })
     await fsp.copyFile(extracted, target)
     return ok(target)
   } catch (err) {
-    return failFromError(err, '安装 es.exe 失败')
+    return failFromError(err, m('mainProcess.installEsFailed'))
   } finally {
     void fsp.rm(workDir, { recursive: true, force: true }).catch(() => {})
   }
@@ -123,7 +124,7 @@ async function exists(path: string): Promise<boolean> {
 /** 启动用户选择的 Everything（最小化），让 es.exe 可以连接 IPC。 */
 export async function startEverything(configuredPath?: string): Promise<IpcResult<void>> {
   if (process.platform !== 'win32') {
-    return fail('E_INTERNAL', 'Everything 索引仅支持 Windows')
+    return fail('E_INTERNAL', m('mainProcess.everythingWindowsOnly'))
   }
 
   const candidates: string[] = []
@@ -158,5 +159,5 @@ export async function startEverything(configuredPath?: string): Promise<IpcResul
     }
   }
 
-  return fail('E_NOT_FOUND', '未找到 Everything.exe，请重新选择安装位置')
+  return fail('E_NOT_FOUND', m('mainProcess.everythingExeMissing'))
 }

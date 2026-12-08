@@ -13,6 +13,7 @@ import type {
 } from '@shared/ipc.types'
 import { fail, failFromError, ok } from '@shared/errors'
 import { installedEverythingCliPath } from './everything.service'
+import { m } from '../i18n'
 import { isPathAuthorized, normalizePathKey } from './workspace.service'
 
 const execFile = promisify(execFileCallback)
@@ -24,8 +25,33 @@ const DEFAULT_EXCLUDE = ['node_modules', '.git', '.next', 'dist', 'dist-electron
 
 const CONTENT_INDEX_TTL_MS = 60_000
 const MAX_CONTENT_INDEXES = 3
-const MAX_INDEX_FILES = 6000
+// 10k+ 文件的工作区也能完整建索引；内存仍由总字节数上限约束。
+const MAX_INDEX_FILES = 20_000
 const MAX_INDEX_TOTAL_BYTES = 48 * 1024 * 1024
+/** 防御异常深目录导致的递归过深。 */
+const MAX_WALK_DEPTH = 64
+/** 索引构建时的文件读取并发数；串行 stat+read 在 Windows 上会放大到十几秒。 */
+const INDEX_READ_CONCURRENCY = 16
+
+async function forEachLimit<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<void>,
+): Promise<void> {
+  let next = 0
+  const workers = Array.from(
+    { length: Math.max(1, Math.min(limit, items.length)) },
+    async () => {
+      while (true) {
+        const index = next
+        next += 1
+        if (index >= items.length) return
+        await fn(items[index])
+      }
+    },
+  )
+  await Promise.all(workers)
+}
 
 interface ContentIndexFile {
   path: string
@@ -182,50 +208,60 @@ async function buildContentIndex(root: string): Promise<ContentIndex | null> {
   let totalBytes = 0
   let complete = true
 
-  async function walk(dir: string): Promise<void> {
-    if (!complete) return
+  async function walk(dir: string, depth = 0): Promise<void> {
+    if (!complete || depth > MAX_WALK_DEPTH) return
     let entries: import('node:fs').Dirent[]
     try {
       entries = await fsp.readdir(dir, { withFileTypes: true })
     } catch {
       return
     }
+    const fileEntries: import('node:fs').Dirent[] = []
     for (const entry of entries) {
       if (!complete) return
-      const fullPath = join(dir, entry.name)
       if (entry.isDirectory()) {
         if (DEFAULT_EXCLUDE.includes(entry.name)) continue
-        await walk(fullPath)
-      } else if (entry.isFile()) {
-        if (!isTextFile(entry.name)) continue
-        let size: number
-        try {
-          const st = await fsp.stat(fullPath)
-          if (!st.isFile()) continue
-          size = st.size
-        } catch {
-          continue
-        }
-        if (size > MAX_FILE_BYTES) continue
-        if (files.size >= MAX_INDEX_FILES || totalBytes + size > MAX_INDEX_TOTAL_BYTES) {
-          complete = false
-          return
-        }
-        let content: string
-        try {
-          content = await fsp.readFile(fullPath, 'utf8')
-        } catch {
-          continue
-        }
-        files.set(fullPath, {
-          path: fullPath,
-          relPath: relative(root, fullPath),
-          name: entry.name,
-          content,
-        })
-        totalBytes += size
+        await walk(join(dir, entry.name), depth + 1)
+      } else if (entry.isFile() && isTextFile(entry.name)) {
+        fileEntries.push(entry)
       }
     }
+
+    await forEachLimit(fileEntries, INDEX_READ_CONCURRENCY, async (entry) => {
+      if (!complete) return
+      const fullPath = join(dir, entry.name)
+      let size: number
+      try {
+        const st = await fsp.stat(fullPath)
+        if (!st.isFile()) return
+        size = st.size
+      } catch {
+        return
+      }
+      if (size > MAX_FILE_BYTES) return
+      if (files.size >= MAX_INDEX_FILES || totalBytes + size > MAX_INDEX_TOTAL_BYTES) {
+        complete = false
+        return
+      }
+      let content: string
+      try {
+        content = await fsp.readFile(fullPath, 'utf8')
+      } catch {
+        return
+      }
+      // 并发读取期间可能有多个文件同时通过上限检查，读取后再复核一次。
+      if (files.size > MAX_INDEX_FILES || totalBytes + size > MAX_INDEX_TOTAL_BYTES) {
+        complete = false
+        return
+      }
+      files.set(fullPath, {
+        path: fullPath,
+        relPath: relative(root, fullPath),
+        name: entry.name,
+        content,
+      })
+      totalBytes += size
+    })
   }
 
   await walk(root)
@@ -446,8 +482,8 @@ async function searchFilenamesByWalking(
   const items: SearchResultItem[] = []
   let scanned = 0
 
-  async function walk(dir: string): Promise<void> {
-    if (items.length >= maxResults) return
+  async function walk(dir: string, depth = 0): Promise<void> {
+    if (items.length >= maxResults || depth > MAX_WALK_DEPTH) return
     let entries: import('node:fs').Dirent[]
     try {
       entries = await fsp.readdir(dir, { withFileTypes: true })
@@ -462,7 +498,7 @@ async function searchFilenamesByWalking(
       if (entry.isDirectory()) {
         if (DEFAULT_EXCLUDE.includes(entry.name)) continue
         if (shouldExclude(relPath, entry.name, query.excludeGlob)) continue
-        await walk(fullPath)
+        await walk(fullPath, depth + 1)
       } else if (entry.isFile()) {
         scanned++
         if (shouldExclude(relPath, entry.name, query.excludeGlob)) continue
@@ -482,12 +518,12 @@ export async function search(
 ): Promise<IpcResult<SearchProgress>> {
   const root = query.root
   if (!isPathAuthorized(root)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '搜索根目录不在授权范围内')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.searchRootUnauthorized'))
   }
 
   const pattern = buildPattern(query.pattern, query.isRegex, query.caseSensitive, query.wholeWord)
   if (!pattern) {
-    return fail('E_INTERNAL', '无效的搜索模式')
+    return fail('E_INTERNAL', m('mainProcess.invalidSearchMode'))
   }
   const regex = pattern
 
@@ -530,7 +566,7 @@ export async function search(
         engineHint,
       })
     } catch (err) {
-      return failFromError(err, '搜索过程中出错')
+      return failFromError(err, m('mainProcess.searchFailed'))
     }
   }
 
@@ -546,15 +582,15 @@ export async function search(
         engine: 'index',
       })
     } catch (err) {
-      return failFromError(err, '搜索过程中出错')
+      return failFromError(err, m('mainProcess.searchFailed'))
     }
   }
 
   const items: SearchResultItem[] = []
   let scanned = 0
 
-  async function walk(dir: string): Promise<void> {
-    if (items.length >= maxResults) return
+  async function walk(dir: string, depth = 0): Promise<void> {
+    if (items.length >= maxResults || depth > MAX_WALK_DEPTH) return
     let entries: import('node:fs').Dirent[]
     try {
       entries = await fsp.readdir(dir, { withFileTypes: true })
@@ -569,7 +605,7 @@ export async function search(
       if (entry.isDirectory()) {
         if (DEFAULT_EXCLUDE.includes(entry.name)) continue
         if (shouldExclude(relPath, entry.name, query.excludeGlob)) continue
-        await walk(fullPath)
+        await walk(fullPath, depth + 1)
       } else if (entry.isFile()) {
         scanned++
         if (shouldExclude(relPath, entry.name, query.excludeGlob)) continue
@@ -587,7 +623,7 @@ export async function search(
   try {
     await walk(root)
   } catch (err) {
-    return failFromError(err, '搜索过程中出错')
+    return failFromError(err, m('mainProcess.searchFailed'))
   }
 
   return ok<SearchProgress>({
@@ -604,19 +640,20 @@ export async function replace(
 ): Promise<IpcResult<ReplaceResult>> {
   const root = query.root
   if (!isPathAuthorized(root)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '搜索根目录不在授权范围内')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.searchRootUnauthorized'))
   }
 
   const pattern = buildPattern(query.pattern, query.isRegex, query.caseSensitive, query.wholeWord)
   if (!pattern) {
-    return fail('E_INTERNAL', '无效的搜索模式')
+    return fail('E_INTERNAL', m('mainProcess.invalidSearchMode'))
   }
   const regex = pattern
 
   let replacedFiles = 0
   let replacedMatches = 0
 
-  async function walk(dir: string): Promise<void> {
+  async function walk(dir: string, depth = 0): Promise<void> {
+    if (depth > MAX_WALK_DEPTH) return
     let entries: import('node:fs').Dirent[]
     try {
       entries = await fsp.readdir(dir, { withFileTypes: true })
@@ -630,7 +667,7 @@ export async function replace(
       if (entry.isDirectory()) {
         if (DEFAULT_EXCLUDE.includes(entry.name)) continue
         if (shouldExclude(relPath, entry.name, query.excludeGlob)) continue
-        await walk(fullPath)
+        await walk(fullPath, depth + 1)
       } else if (entry.isFile()) {
         if (shouldExclude(relPath, entry.name, query.excludeGlob)) continue
         if (!shouldInclude(entry.name, relPath, query.includeGlob)) continue
@@ -670,7 +707,7 @@ export async function replace(
   try {
     await walk(root)
   } catch (err) {
-    return failFromError(err, '替换过程中出错')
+    return failFromError(err, m('mainProcess.replaceFailed'))
   }
 
   invalidateContentIndex(root)

@@ -9,6 +9,7 @@ import {
   WORKFLOW_FILENAME,
 } from '@/lib/flowchart-types'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 
 interface WorkflowListState {
   items: SubWorkspace[]
@@ -20,6 +21,7 @@ interface WorkflowListState {
 
 /** 扫描当前主工作区的子流程，并支持在工作区根目录下新建流程。 */
 export function useWorkflowList(workspacePath: string | null): WorkflowListState {
+  const { t } = useI18n()
   const [items, setItems] = useState<SubWorkspace[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,7 +50,7 @@ export function useWorkflowList(workspacePath: string | null): WorkflowListState
       const results: SubWorkspace[] = []
       for (const dir of dirs) {
         const workflowFile = `${dir.path}/${WORKFLOW_FILENAME}`
-        let graph = createEmptyGraph()
+        let graph = createEmptyGraph(t('flow.nodeTypes.start'))
         let hasWorkflowFile = false
         try {
           const wfRes = await leazy.fs.readText({ path: workflowFile })
@@ -76,7 +78,7 @@ export function useWorkflowList(workspacePath: string | null): WorkflowListState
     } finally {
       setLoading(false)
     }
-  }, [workspacePath])
+  }, [workspacePath, t])
 
   useEffect(() => {
     void refresh()
@@ -90,7 +92,7 @@ export function useWorkflowList(workspacePath: string | null): WorkflowListState
     const existingNames = new Set(items.map((i) => i.name))
     let n = 1
     while (existingNames.has(`workflow-${n}`)) n++
-    const input = prompt('新工作流名称', `workflow-${n}`)
+    const input = prompt(t('workflow.newWorkflowTitle'), `workflow-${n}`)
     if (input === null) return null
     let name = input.trim() || `workflow-${n}`
     if (existingNames.has(name)) {
@@ -108,7 +110,7 @@ export function useWorkflowList(workspacePath: string | null): WorkflowListState
     }
     const dirPath = dirRes.data.path
     const workflowFile = `${dirPath}/${WORKFLOW_FILENAME}`
-    const graph = createEmptyGraph()
+    const graph = createEmptyGraph(t('flow.nodeTypes.start'))
     const writeRes = await leazy.fs.writeFile({
       path: workflowFile,
       content: serializeGraph(graph),
@@ -128,7 +130,7 @@ export function useWorkflowList(workspacePath: string | null): WorkflowListState
     }
     setItems((prev) => [...prev, sub].sort((a, b) => a.name.localeCompare(b.name)))
     return sub
-  }, [workspacePath, items])
+  }, [workspacePath, items, t])
 
   return { items, loading, error, refresh, createWorkflow }
 }

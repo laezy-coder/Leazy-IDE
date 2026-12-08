@@ -12,6 +12,7 @@ import type {
 } from '@shared/ipc.types'
 import { fail, failFromError, isNotFound, ok } from '@shared/errors'
 import { isPathAuthorized } from './workspace.service'
+import { m } from '../i18n'
 
 const MAX_READ_BYTES = 20 * 1024 * 1024 // 超过则只读且截断
 const LARGE_FILE_BYTES = 5 * 1024 * 1024 // 超过则建议只读
@@ -168,6 +169,31 @@ async function toEntry(dir: string, name: string, type: NodeType): Promise<DirEn
   return { name, path: full, type, size, mtime, hidden: name.startsWith('.') }
 }
 
+/** 限制并发数，避免超大目录一次性打开上万 stat 句柄。 */
+async function mapConcurrent<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  const workers = Array.from(
+    { length: Math.max(1, Math.min(limit, items.length)) },
+    async () => {
+      while (true) {
+        const index = next
+        next += 1
+        if (index >= items.length) return
+        results[index] = await fn(items[index])
+      }
+    },
+  )
+  await Promise.all(workers)
+  return results
+}
+
+const LIST_DIR_CONCURRENCY = 64
+
 export async function listDir(input: {
   path: string
   includeHidden?: boolean
@@ -176,8 +202,8 @@ export async function listDir(input: {
     const dir = await resolveInScope(input.path)
     const dirents = await fsp.readdir(dir, { withFileTypes: true })
     const filtered = input.includeHidden ? dirents : dirents.filter((d) => !d.name.startsWith('.'))
-    const entries = await Promise.all(
-      filtered.map((d) => toEntry(dir, d.name, toNodeType(d))),
+    const entries = await mapConcurrent(filtered, LIST_DIR_CONCURRENCY, (d) =>
+      toEntry(dir, d.name, toNodeType(d)),
     )
     entries.sort((a, b) => {
       if (a.type === 'directory' && b.type !== 'directory') return -1
@@ -186,10 +212,10 @@ export async function listDir(input: {
     })
     return ok(entries)
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '目录不存在')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.dirMissing'))
     if ((err as { code?: string }).code === 'E_PATH_OUT_OF_SCOPE')
-      return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
-    return failFromError(err, '读取目录失败')
+      return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
+    return failFromError(err, m('mainProcess.readDirFailed'))
   }
 }
 
@@ -201,10 +227,10 @@ export async function stat(input: { path: string }): Promise<IpcResult<DirEntry>
     const type: NodeType = st.isDirectory() ? 'directory' : st.isFile() ? 'file' : 'other'
     return ok({ name, path: full, type, size: st.size, mtime: st.mtimeMs, hidden: name.startsWith('.') })
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '文件不存在')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.fileMissing'))
     if ((err as { code?: string }).code === 'E_PATH_OUT_OF_SCOPE')
-      return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
-    return failFromError(err, '读取文件属性失败')
+      return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
+    return failFromError(err, m('mainProcess.readStatFailed'))
   }
 }
 
@@ -235,10 +261,10 @@ export async function readText(input: { path: string }): Promise<IpcResult<ReadT
       readOnly: st.size > LARGE_FILE_BYTES,
     })
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '文件不存在')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.fileMissing'))
     if ((err as { code?: string }).code === 'E_PATH_OUT_OF_SCOPE')
-      return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
-    return failFromError(err, '读取文件失败')
+      return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
+    return failFromError(err, m('mainProcess.readFileFailed'))
   }
 }
 
@@ -256,8 +282,8 @@ export async function writeFile(input: {
     return ok({ mtime: st.mtimeMs })
   } catch (err) {
     if ((err as { code?: string }).code === 'E_PATH_OUT_OF_SCOPE')
-      return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
-    return failFromError(err, '写入文件失败')
+      return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
+    return failFromError(err, m('mainProcess.writeFileFailed'))
   }
 }
 
@@ -268,12 +294,12 @@ export async function createFile(input: {
   try {
     const dirPath = await resolveInScope(input.dir)
     const full = join(dirPath, input.name)
-    if (!isPathAuthorized(full)) return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+    if (!isPathAuthorized(full)) return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
     await fsp.writeFile(full, '', { flag: 'wx', encoding: 'utf8' })
     return ok(await toEntry(dirPath, input.name, 'file'))
   } catch (err) {
-    if ((err as { code?: string }).code === 'EEXIST') return fail('E_ALREADY_EXISTS', '同名文件已存在')
-    return failFromError(err, '新建文件失败')
+    if ((err as { code?: string }).code === 'EEXIST') return fail('E_ALREADY_EXISTS', m('mainProcess.sameFileExists'))
+    return failFromError(err, m('mainProcess.createFileFailed'))
   }
 }
 
@@ -284,12 +310,12 @@ export async function createDir(input: {
   try {
     const dirPath = await resolveInScope(input.dir)
     const full = join(dirPath, input.name)
-    if (!isPathAuthorized(full)) return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+    if (!isPathAuthorized(full)) return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
     await fsp.mkdir(full)
     return ok(await toEntry(dirPath, input.name, 'directory'))
   } catch (err) {
-    if ((err as { code?: string }).code === 'EEXIST') return fail('E_ALREADY_EXISTS', '同名目录已存在')
-    return failFromError(err, '新建目录失败')
+    if ((err as { code?: string }).code === 'EEXIST') return fail('E_ALREADY_EXISTS', m('mainProcess.sameDirExists'))
+    return failFromError(err, m('mainProcess.createDirFailed'))
   }
 }
 
@@ -301,15 +327,15 @@ export async function rename(input: {
     const full = await resolveInScope(input.path)
     const dir = dirname(full)
     const target = join(dir, input.newName)
-    if (!isPathAuthorized(target)) return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+    if (!isPathAuthorized(target)) return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
     await fsp.rename(full, target)
     const st = await fsp.stat(target)
     return ok(
       await toEntry(dir, input.newName, st.isDirectory() ? 'directory' : 'file'),
     )
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '源文件不存在')
-    return failFromError(err, '重命名失败')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.sourceMissing'))
+    return failFromError(err, m('mainProcess.renameFailed'))
   }
 }
 
@@ -321,12 +347,12 @@ export async function move(input: {
     const from = await resolveInScope(input.from)
     const toDir = await resolveInScope(input.toDir)
     const target = join(toDir, basename(from))
-    if (!isPathAuthorized(target)) return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+    if (!isPathAuthorized(target)) return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
     await fsp.rename(from, target)
     return ok(await toEntry(toDir, basename(from), 'file'))
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '源文件不存在')
-    return failFromError(err, '移动失败')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.sourceMissing'))
+    return failFromError(err, m('mainProcess.moveFailed'))
   }
 }
 
@@ -338,12 +364,12 @@ export async function copy(input: {
     const from = await resolveInScope(input.from)
     const toDir = await resolveInScope(input.toDir)
     const target = join(toDir, basename(from))
-    if (!isPathAuthorized(target)) return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+    if (!isPathAuthorized(target)) return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
     await fsp.cp(from, target, { recursive: true })
     return ok(await toEntry(toDir, basename(from), 'file'))
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '源文件不存在')
-    return failFromError(err, '复制失败')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.sourceMissing'))
+    return failFromError(err, m('mainProcess.copyFailed'))
   }
 }
 
@@ -369,8 +395,8 @@ export async function remove(input: { path: string }): Promise<IpcResult<TrashRe
       type: item.type,
     })
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '文件不存在')
-    return failFromError(err, '删除失败')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.fileMissing'))
+    return failFromError(err, m('mainProcess.deleteFailed'))
   }
 }
 
@@ -385,7 +411,7 @@ export async function removeMany(input: {
     }
     const kept = new Set(dropNestedPaths(resolved.map((item) => item.path)))
     const items = resolved.filter((item) => kept.has(item.path))
-    if (items.length === 0) return fail('E_NOT_FOUND', '没有可删除的文件')
+    if (items.length === 0) return fail('E_NOT_FOUND', m('mainProcess.nothingToDelete'))
 
     const rec = await createTrashRecord(items.map((item) => item.path))
     registerTrash(rec)
@@ -399,15 +425,15 @@ export async function removeMany(input: {
       })),
     })
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '文件不存在')
-    return failFromError(err, '批量删除失败')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.fileMissing'))
+    return failFromError(err, m('mainProcess.batchDeleteFailed'))
   }
 }
 
 /** 撤销删除：把记录中的条目移回原位置。 */
 export async function restore(input: { undoId: string }): Promise<IpcResult<RestoreResult>> {
   const rec = trashRecords.get(input.undoId)
-  if (!rec) return fail('E_NOT_FOUND', '撤销记录已过期')
+  if (!rec) return fail('E_NOT_FOUND', m('mainProcess.undoExpired'))
 
   const restored: Array<{ path: string; name: string }> = []
   const failed: Array<{ path: string; message: string }> = []
@@ -415,7 +441,7 @@ export async function restore(input: { undoId: string }): Promise<IpcResult<Rest
 
   for (const item of rec.items) {
     if (!isPathAuthorized(item.originalPath)) {
-      failed.push({ path: item.originalPath, message: '原路径不在已授权的工作区内' })
+      failed.push({ path: item.originalPath, message: m('mainProcess.originalPathUnauthorized') })
       remaining.push(item)
       continue
     }
@@ -428,7 +454,7 @@ export async function restore(input: { undoId: string }): Promise<IpcResult<Rest
         occupied = false
       }
       if (occupied) {
-        failed.push({ path: item.originalPath, message: '原位置已有同名文件' })
+        failed.push({ path: item.originalPath, message: m('mainProcess.originalLocationOccupied') })
         remaining.push(item)
         continue
       }
@@ -444,7 +470,7 @@ export async function restore(input: { undoId: string }): Promise<IpcResult<Rest
   }
 
   if (restored.length === 0) {
-    return fail('E_CONFLICT', failed[0]?.message ?? '撤销删除失败')
+    return fail('E_CONFLICT', failed[0]?.message ?? m('mainProcess.undoFailed'))
   }
 
   if (remaining.length === 0) {
@@ -476,16 +502,16 @@ export async function readDataUrl(input: { path: string; maxBytes?: number }): P
     const full = await resolveInScope(input.path)
     const st = await fsp.stat(full)
     const limit = input.maxBytes ?? 30 * 1024 * 1024
-    if (st.size > limit) return fail('E_TOO_LARGE', '文件过大，无法内嵌预览')
+    if (st.size > limit) return fail('E_TOO_LARGE', m('mainProcess.fileTooLarge'))
     const ext = (full.split('.').pop() ?? '').toLowerCase()
     const mime = MIME_TYPES[ext] ?? 'application/octet-stream'
     const buf = await fsp.readFile(full)
     return ok({ dataUrl: `data:${mime};base64,${buf.toString('base64')}`, mime, size: buf.length })
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '文件不存在')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.fileMissing'))
     if ((err as { code?: string }).code === 'E_PATH_OUT_OF_SCOPE')
-      return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
-    return failFromError(err, '读取文件失败')
+      return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
+    return failFromError(err, m('mainProcess.readFileFailed'))
   }
 }
 export async function readImage(input: { path: string }): Promise<IpcResult<{ dataUrl: string; mime: string; size: number }>> {
@@ -503,7 +529,7 @@ export async function readImage(input: { path: string }): Promise<IpcResult<{ da
     const base64 = buf.toString('base64')
     return ok({ dataUrl: `data:${mime};base64,${base64}`, mime, size: buf.length })
   } catch (err) {
-    if (isNotFound(err)) return fail('E_NOT_FOUND', '图片不存在')
-    return failFromError(err, '读取图片失败')
+    if (isNotFound(err)) return fail('E_NOT_FOUND', m('mainProcess.imageMissing'))
+    return failFromError(err, m('mainProcess.readImageFailed'))
   }
 }

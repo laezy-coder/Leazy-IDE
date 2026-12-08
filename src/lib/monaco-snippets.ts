@@ -2,10 +2,12 @@
  * 内置代码片段（snippets）。纯数据 + 纯函数，便于测试与在 monaco-config 中注册。
  */
 
+import type { MessageKey } from '@/i18n/types'
+
 interface MonacoSnippet {
   label: string
   detail: string
-  documentation: string
+  documentationKey: MessageKey
   insertText: string
   languages: string[]
 }
@@ -16,98 +18,98 @@ export const MONACO_SNIPPETS: MonacoSnippet[] = [
   {
     label: 'log',
     detail: 'console.log',
-    documentation: '输出调试信息',
+    documentationKey: 'editor.snippetLog',
     insertText: 'console.log(${1:value})',
     languages: JS_TS,
   },
   {
     label: 'fn',
     detail: 'function',
-    documentation: '声明一个函数',
+    documentationKey: 'editor.snippetFunction',
     insertText: 'function ${1:name}(${2:args}) {\n\t$0\n}',
     languages: JS_TS,
   },
   {
     label: 'afn',
     detail: 'arrow function',
-    documentation: '声明一个箭头函数',
+    documentationKey: 'editor.snippetArrow',
     insertText: 'const ${1:name} = (${2:args}) => {\n\t$0\n}',
     languages: JS_TS,
   },
   {
     label: 'if',
     detail: 'if statement',
-    documentation: '条件分支',
+    documentationKey: 'editor.snippetIf',
     insertText: 'if (${1:condition}) {\n\t$0\n}',
     languages: JS_TS,
   },
   {
     label: 'for',
     detail: 'for loop',
-    documentation: '计数循环',
+    documentationKey: 'editor.snippetFor',
     insertText: 'for (let ${1:i} = 0; ${1:i} < ${2:length}; ${1:i}++) {\n\t$0\n}',
     languages: JS_TS,
   },
   {
     label: 'try',
     detail: 'try/catch',
-    documentation: '异常捕获',
+    documentationKey: 'editor.snippetTry',
     insertText: 'try {\n\t$0\n} catch (err) {\n\tconsole.error(err)\n}',
     languages: JS_TS,
   },
   {
     label: 'imp',
     detail: 'import',
-    documentation: '导入模块',
+    documentationKey: 'editor.snippetImport',
     insertText: "import { ${1:name} } from '${2:module}'",
     languages: JS_TS,
   },
   {
     label: 'exp',
     detail: 'export default',
-    documentation: '默认导出',
+    documentationKey: 'editor.snippetExport',
     insertText: 'export default ${1:function} ${2:name}() {\n\t$0\n}',
     languages: JS_TS,
   },
   {
     label: 'useState',
     detail: 'React useState',
-    documentation: '声明组件状态',
+    documentationKey: 'editor.snippetUseState',
     insertText: 'const [${1:state}, set${2:State}] = useState<${3:type}>(${4:initial})',
     languages: ['javascriptreact', 'typescriptreact'],
   },
   {
     label: 'useEffect',
     detail: 'React useEffect',
-    documentation: '声明副作用',
+    documentationKey: 'editor.snippetUseEffect',
     insertText: 'useEffect(() => {\n\t$0\n}, [${1:deps}])',
     languages: ['javascriptreact', 'typescriptreact'],
   },
   {
     label: 'def',
     detail: 'def',
-    documentation: '声明函数',
+    documentationKey: 'editor.snippetPyFunction',
     insertText: 'def ${1:name}(${2:args}):\n\t$0',
     languages: ['python'],
   },
   {
     label: 'ifmain',
     detail: '__main__',
-    documentation: '脚本入口',
+    documentationKey: 'editor.snippetMain',
     insertText: "if __name__ == '__main__':\n\t$0",
     languages: ['python'],
   },
   {
     label: 'func',
     detail: 'func',
-    documentation: '声明函数',
+    documentationKey: 'editor.snippetGoFunction',
     insertText: 'func ${1:name}(${2:args}) ${3:error} {\n\t$0\n}',
     languages: ['go'],
   },
   {
     label: 'fn',
     detail: 'fn',
-    documentation: '声明函数',
+    documentationKey: 'editor.snippetRustFunction',
     insertText: 'fn ${1:name}(${2:args}) {\n\t$0\n}',
     languages: ['rust'],
   },

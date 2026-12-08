@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { WorkspaceHistoryItem, FileHistoryItem } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
+import { relativeTime } from '@/i18n/keys'
 import { Icon, FileIcon } from './Icon'
 
 interface HistoryPanelProps {
@@ -12,18 +14,8 @@ interface HistoryPanelProps {
   workspacesOnly?: boolean
 }
 
-function formatTime(ts: number): string {
-  const d = new Date(ts)
-  const now = Date.now()
-  const diff = now - ts
-  if (diff < 60000) return '刚刚'
-  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`
-  if (diff < 604800000) return `${Math.floor(diff / 86400000)} 天前`
-  return d.toLocaleDateString('zh-CN')
-}
-
 export function HistoryPanel({ onOpenWorkspace, onOpenFile, workspacesOnly }: HistoryPanelProps) {
+  const { t } = useI18n()
   const [workspaces, setWorkspaces] = useState<WorkspaceHistoryItem[]>([])
   const [files, setFiles] = useState<FileHistoryItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -60,15 +52,15 @@ export function HistoryPanel({ onOpenWorkspace, onOpenFile, workspacesOnly }: Hi
   }, [])
 
   if (loading && workspaces.length === 0 && files.length === 0) {
-    return <p className="px-3 py-3 text-[11px] text-fg-muted">加载中…</p>
+    return <p className="px-3 py-3 text-[11px] text-fg-muted">{t('history.loading')}</p>
   }
 
   if (workspacesOnly && workspaces.length === 0) {
-    return <p className="px-3 py-3 text-[11px] text-fg-muted">暂无最近工作区</p>
+    return <p className="px-3 py-3 text-[11px] text-fg-muted">{t('history.noWorkspaces')}</p>
   }
 
   if (workspaces.length === 0 && files.length === 0) {
-    return <p className="px-3 py-3 text-[11px] text-fg-muted">暂无历史记录</p>
+    return <p className="px-3 py-3 text-[11px] text-fg-muted">{t('history.noHistory')}</p>
   }
 
   return (
@@ -76,7 +68,9 @@ export function HistoryPanel({ onOpenWorkspace, onOpenFile, workspacesOnly }: Hi
       {workspaces.length > 0 && (
         <>
           {!workspacesOnly && (
-            <div className="eyebrow px-3 pb-1 pt-1.5">工作区（{workspaces.length}）</div>
+            <div className="eyebrow px-3 pb-1 pt-1.5">
+              {t('history.workspaces', { count: workspaces.length })}
+            </div>
           )}
           <ul className="space-y-px px-1.5">
             {workspaces.map((ws) => (
@@ -92,7 +86,7 @@ export function HistoryPanel({ onOpenWorkspace, onOpenFile, workspacesOnly }: Hi
                     <span className="flex items-center gap-1.5">
                       <span className="min-w-0 flex-1 truncate">{ws.name}</span>
                       <span className="shrink-0 text-[10px] tabular-nums text-fg-subtle">
-                        {formatTime(ws.lastOpenedAt)}
+                        {relativeTime(t, ws.lastOpenedAt)}
                       </span>
                     </span>
                     {workspacesOnly && (
@@ -104,8 +98,8 @@ export function HistoryPanel({ onOpenWorkspace, onOpenFile, workspacesOnly }: Hi
                 </button>
                 <button
                   type="button"
-                  title="移除历史"
-                  aria-label="移除历史"
+                  title={t('history.remove')}
+                  aria-label={t('history.remove')}
                   className="icon-btn mr-1 h-5 w-5 opacity-0 hover:text-danger group-hover:opacity-100"
                   onClick={() => void handleRemoveWorkspace(ws.id)}
                 >
@@ -119,7 +113,9 @@ export function HistoryPanel({ onOpenWorkspace, onOpenFile, workspacesOnly }: Hi
 
       {!workspacesOnly && files.length > 0 && (
         <>
-          <div className="eyebrow px-3 pb-1 pt-3">最近文件（{files.length}）</div>
+          <div className="eyebrow px-3 pb-1 pt-3">
+            {t('history.recentFiles', { count: files.length })}
+          </div>
           <ul className="space-y-px px-1.5">
             {files.map((f) => {
               const name = f.path.split(/[/\\]/).pop() ?? f.path
@@ -133,12 +129,14 @@ export function HistoryPanel({ onOpenWorkspace, onOpenFile, workspacesOnly }: Hi
                   >
                     <FileIcon name={name} size={14} className="text-fg-subtle" />
                     <span className="min-w-0 flex-1 truncate">{name}</span>
-                    <span className="shrink-0 text-[10px] tabular-nums text-fg-subtle">{formatTime(f.openedAt)}</span>
+                    <span className="shrink-0 text-[10px] tabular-nums text-fg-subtle">
+                      {relativeTime(t, f.openedAt)}
+                    </span>
                   </button>
                   <button
                     type="button"
-                    title="移除历史"
-                    aria-label="移除历史"
+                    title={t('history.remove')}
+                    aria-label={t('history.remove')}
                     className="icon-btn mr-1 h-5 w-5 opacity-0 hover:text-danger group-hover:opacity-100"
                     onClick={() => void handleRemoveFile(f.id)}
                   >

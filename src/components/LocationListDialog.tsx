@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SymbolLocation, SymbolLocationKind, SymbolSearchResult } from '@shared/ipc.types'
+import { useI18n } from '@/i18n'
 import { Icon } from './Icon'
 
 interface LocationListDialogProps {
@@ -26,6 +27,7 @@ export function LocationListDialog({ result, kind, workspacePath, onClose, onSel
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [active, setActive] = useState(0)
+  const { t } = useI18n()
 
   const groups = useMemo(() => {
     const map = new Map<string, SymbolLocation[]>()
@@ -101,7 +103,7 @@ export function LocationListDialog({ result, kind, workspacePath, onClose, onSel
 
   if (!result) return null
 
-  const title = kind === 'definition' ? '跳转到定义' : '查找引用'
+  const title = t(kind === 'definition' ? 'dialogs.locationDefinition' : 'dialogs.locationReference')
   let rowIndex = 0
 
   return (
@@ -115,7 +117,7 @@ export function LocationListDialog({ result, kind, workspacePath, onClose, onSel
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={`${title}：${result.name}`}
+        aria-label={`${title}: ${result.name}`}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
         className="animate-pop flex max-h-[72vh] w-[min(680px,92vw)] flex-col overflow-hidden rounded-xl border border-line bg-bg-panel shadow-2xl outline-none"
@@ -125,9 +127,12 @@ export function LocationListDialog({ result, kind, workspacePath, onClose, onSel
           <span className="text-sm font-medium text-fg">{title}</span>
           <code className="rounded bg-bg-base px-1.5 py-0.5 font-mono text-xs text-fg-muted">{result.name}</code>
           <span className="text-[11px] text-fg-subtle">
-            {result.locations.length} 个位置 · 扫描 {result.scannedFiles} 个文件
+            {t('dialogs.locationSummary', {
+              count: result.locations.length,
+              files: result.scannedFiles,
+            })}
           </span>
-          <button type="button" onClick={onClose} className="icon-btn ml-auto" title="关闭 (Esc)">
+          <button type="button" onClick={onClose} className="icon-btn ml-auto" title={t('common.close')}>
             <Icon name="x" size={14} />
           </button>
         </div>
@@ -135,7 +140,14 @@ export function LocationListDialog({ result, kind, workspacePath, onClose, onSel
         <div className="min-h-0 flex-1 overflow-auto py-1">
           {result.locations.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-fg-muted">
-              {result.name} 没有找到{kind === 'definition' ? '定义' : '引用'}
+              {t('dialogs.locationNotFound', {
+                name: result.name,
+                kind: t(
+                  kind === 'definition'
+                    ? 'dialogs.locationDefinitionWord'
+                    : 'dialogs.locationReferenceWord',
+                ),
+              })}
             </p>
           ) : (
             groups.map(([path, locations]) => {
@@ -185,10 +197,12 @@ export function LocationListDialog({ result, kind, workspacePath, onClose, onSel
         </div>
 
         <div className="flex h-8 shrink-0 items-center gap-3 border-t border-line-subtle px-4 text-[11px] text-fg-subtle">
-          <span>↑ ↓ 选择</span>
-          <span>Enter 打开</span>
-          <span>Esc 关闭</span>
-          {result.truncated && <span className="ml-auto text-danger">结果已截断</span>}
+          <span>{t('dialogs.selectHint')}</span>
+          <span>{t('dialogs.openHint')}</span>
+          <span>{t('dialogs.closeHint')}</span>
+          {result.truncated && (
+            <span className="ml-auto text-danger">{t('dialogs.truncated')}</span>
+          )}
         </div>
       </div>
     </div>

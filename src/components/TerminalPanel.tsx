@@ -6,6 +6,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { getLeazy } from '@/lib/leazy'
 import { getThemePreset, type ThemePresetId } from '@/lib/theme-presets'
+import { useI18n } from '@/i18n'
 import { Icon } from './Icon'
 
 interface TerminalPanelProps {
@@ -38,6 +39,9 @@ export function TerminalPanel({
   active = true,
   focusRequest = 0,
 }: TerminalPanelProps) {
+  const { t } = useI18n()
+  const tRef = useRef(t)
+  tRef.current = t
   const terminalTheme = getThemePreset(themePreset).terminal
   const terminalThemeRef = useRef(terminalTheme)
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -137,7 +141,7 @@ export function TerminalPanel({
         sessionRef.current = null
         lineRef.current = ''
         term.writeln('')
-        term.writeln(`[进程已退出，代码 ${payload.code ?? 0}]`)
+        term.writeln(`[${tRef.current('panels.terminalExited', { code: payload.code ?? 0 })}]`)
       }
     })
 
@@ -215,14 +219,14 @@ export function TerminalPanel({
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-subtle bg-bg-panel px-2.5">
         <Icon name="terminal" size={14} className="shrink-0 text-accent" />
         <span className="min-w-0 flex-1 truncate text-[11px] text-fg-muted">
-          终端{workspacePath ? ` · ${workspacePath}` : ''}
+          {t('panels.terminal')}{workspacePath ? ` · ${workspacePath}` : ''}
         </span>
         <button
           type="button"
           onClick={() => termRef.current?.clear()}
           className="btn btn-ghost h-6 text-[11px]"
         >
-          清屏
+          {t('panels.clear')}
         </button>
         <button
           type="button"
@@ -230,14 +234,14 @@ export function TerminalPanel({
           disabled={!workspacePath}
           className="btn btn-ghost h-6 text-[11px]"
         >
-          重启
+          {t('panels.restart')}
         </button>
       </div>
       {error && (
         <div className="shrink-0 border-b border-line-subtle px-3 py-1.5 text-[11px] text-danger">{error}</div>
       )}
       {!workspacePath ? (
-        <p className="px-3 py-3 text-[11px] text-fg-muted">请先打开工作区</p>
+        <p className="px-3 py-3 text-[11px] text-fg-muted">{t('panels.terminalNoWorkspace')}</p>
       ) : (
         <div
           ref={containerRef}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { DirEntry } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 import { Icon, FileIcon } from './Icon'
 
 interface FolderViewProps {
@@ -20,6 +21,7 @@ function formatSize(bytes: number): string {
 
 /** 文件夹标签页内容：目录文件列表概览。 */
 export function FolderView({ path, name, onOpenFile, onOpenFolder }: FolderViewProps) {
+  const { t } = useI18n()
   const [entries, setEntries] = useState<DirEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -51,8 +53,8 @@ export function FolderView({ path, name, onOpenFile, onOpenFolder }: FolderViewP
         <button
           type="button"
           onClick={() => void load()}
-          title="刷新"
-          aria-label="刷新目录"
+          title={t('files.refresh')}
+          aria-label={t('files.refreshDir')}
           className="icon-btn h-6 w-6"
         >
           <Icon name="refresh" size={13} />
@@ -60,11 +62,11 @@ export function FolderView({ path, name, onOpenFile, onOpenFolder }: FolderViewP
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3">
         {loading ? (
-          <p className="text-[11px] text-fg-muted">加载中…</p>
+          <p className="text-[11px] text-fg-muted">{t('files.loading')}</p>
         ) : error ? (
           <p className="text-[11px] text-danger">{error}</p>
         ) : entries.length === 0 ? (
-          <p className="text-[11px] text-fg-muted">（空文件夹）</p>
+          <p className="text-[11px] text-fg-muted">{t('files.emptyFolderShort')}</p>
         ) : (
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
             {entries.map((entry) => (

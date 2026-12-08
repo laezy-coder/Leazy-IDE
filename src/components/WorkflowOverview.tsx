@@ -11,6 +11,7 @@ import {
   WORKFLOW_FILENAME,
 } from '@/lib/flowchart-types'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 import { FlowchartView } from './FlowchartView'
 import { FlowEditor } from './FlowEditor'
 import { FlowStatusBadge } from './FlowStatusBadge'
@@ -41,6 +42,7 @@ export function WorkflowOverview({
   focus,
   onFlowSaved,
 }: WorkflowOverviewProps) {
+  const { t } = useI18n()
   const [subWorkspaces, setSubWorkspaces] = useState<SubWorkspace[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -70,7 +72,7 @@ export function WorkflowOverview({
       const results: SubWorkspace[] = []
       for (const dir of dirs) {
         const workflowFile = `${dir.path}/${WORKFLOW_FILENAME}`
-        let graph = createEmptyGraph()
+        let graph = createEmptyGraph(t('flow.nodeTypes.start'))
         let hasWorkflowFile = false
         try {
           const wfRes = await leazy.fs.readText({ path: workflowFile })
@@ -101,7 +103,7 @@ export function WorkflowOverview({
     } finally {
       setLoading(false)
     }
-  }, [workspacePath])
+  }, [workspacePath, t])
 
   useEffect(() => {
     void scan()
@@ -164,7 +166,7 @@ export function WorkflowOverview({
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-bg-elevated text-fg-subtle">
           <Icon name="workflow" size={18} />
         </span>
-        <p className="text-xs text-fg-muted">请先打开工作区</p>
+        <p className="text-xs text-fg-muted">{t('workflow.noWorkspace')}</p>
       </div>
     )
   }
@@ -172,7 +174,7 @@ export function WorkflowOverview({
   if (loading) {
     return (
       <div className="flex h-full w-full items-center justify-center text-xs text-fg-muted">
-        扫描子工作区…
+        {t('workflow.scanningSub')}
       </div>
     )
   }
@@ -182,7 +184,7 @@ export function WorkflowOverview({
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
         <p className="text-xs text-danger">{error}</p>
         <button type="button" onClick={() => void scan()} className="btn h-7 text-[11px]">
-          重试
+          {t('workflow.retry')}
         </button>
       </div>
     )
@@ -215,20 +217,29 @@ export function WorkflowOverview({
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-bg-elevated text-fg-subtle">
           <Icon name="workflow" size={18} />
         </span>
-        <p className="text-[13px] font-medium text-fg">当前工作区没有子目录</p>
+        <p className="text-[13px] font-medium text-fg">{t('workflow.noDirsTitle')}</p>
         <p className="max-w-xs text-[11px] leading-relaxed text-fg-muted">
-          在工作区下创建子文件夹，每个子文件夹即为一个子工作区。
+          {t('workflow.noDirsHint')}
         </p>
         <p className="max-w-xs text-[11px] leading-relaxed text-fg-subtle">
-          可在子目录下放置{' '}
-          <code className="rounded bg-bg-elevated px-1 py-0.5 font-mono text-[10px] text-accent">
-            {WORKFLOW_FILENAME}
-          </code>{' '}
-          自定义流程图
+          {(() => {
+            const [before, after] = t('workflow.noDirsHint2', { file: WORKFLOW_FILENAME }).split(
+              WORKFLOW_FILENAME,
+            )
+            return (
+              <>
+                {before}
+                <code className="rounded bg-bg-elevated px-1 py-0.5 font-mono text-[10px] text-accent">
+                  {WORKFLOW_FILENAME}
+                </code>
+                {after}
+              </>
+            )
+          })()}
         </p>
         <button type="button" onClick={() => void scan()} className="btn btn-ghost mt-1 h-7 gap-1 text-[11px]">
           <Icon name="refresh" size={13} />
-          刷新
+          {t('workflow.refresh')}
         </button>
       </div>
     )
@@ -237,14 +248,14 @@ export function WorkflowOverview({
   return (
     <div className="flex h-full w-full min-h-0 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-line-subtle bg-bg-panel px-4">
-        <span className="text-[13px] font-semibold text-fg">工作流概览</span>
+        <span className="text-[13px] font-semibold text-fg">{t('workflow.title')}</span>
         <span className="text-[11px] text-fg-subtle">
-          {workspaceName} · {subWorkspaces.length} 个子工作区
+          {t('workflow.summary', { name: workspaceName ?? '', count: subWorkspaces.length })}
         </span>
         <div className="flex-1" />
         <button type="button" onClick={() => void scan()} className="btn btn-ghost h-7 gap-1 text-[11px]">
           <Icon name="refresh" size={13} />
-          刷新
+          {t('workflow.refresh')}
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-8 pt-4">
@@ -278,10 +289,10 @@ export function WorkflowOverview({
                         : 'bg-accent-soft text-accent'
                     }`}
                   >
-                    {sw.hasWorkflowFile ? 'json' : '空骨架'}
+                    {sw.hasWorkflowFile ? 'json' : t('workflow.skeleton')}
                   </span>
                   {sw.dirty && sw.hasWorkflowFile && (
-                    <span className="shrink-0 text-[10px] text-warn">未保存</span>
+                    <span className="shrink-0 text-[10px] text-warn">{t('workflow.unsaved')}</span>
                   )}
                   <div className="flex-1" />
                   <Icon
@@ -294,9 +305,11 @@ export function WorkflowOverview({
                   <FlowchartView graph={sw.graph} mini />
                 </div>
                 <div className="flex items-center gap-3.5 border-t border-line-subtle px-4 py-2.5 text-[11px] text-fg-subtle">
-                  <span>{sw.graph.nodes.length} 节点</span>
-                  <span>{sw.graph.edges.length} 连线</span>
-                  <span className="text-fg-muted">{boundActions} 动作</span>
+                  <span>{t('workflow.nodesShort', { count: sw.graph.nodes.length })}</span>
+                  <span>{t('workflow.edgesShort', { count: sw.graph.edges.length })}</span>
+                  <span className="text-fg-muted">
+                    {t('workflow.actions', { count: boundActions })}
+                  </span>
                   <span className="ml-auto font-mono tabular-nums text-fg-muted">
                     {Math.round(completion * 100)}%
                   </span>

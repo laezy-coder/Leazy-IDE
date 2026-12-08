@@ -22,8 +22,6 @@ export interface TerminalTheme {
 
 export interface ThemePreset {
   id: ThemePresetId
-  label: string
-  description: string
   mode: ThemeMode
   monacoTheme: string
   terminal: TerminalTheme
@@ -33,8 +31,6 @@ export interface ThemePreset {
 export const THEME_PRESETS: ThemePreset[] = [
   {
     id: 'warm-dark',
-    label: '暖橙 · 深色',
-    description: '默认 · VS Code 石墨 + 暖橙强调',
     mode: 'dark',
     monacoTheme: 'leazy-dark',
     terminal: {
@@ -47,8 +43,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'warm-light',
-    label: '暖橙 · 浅色',
-    description: '高对比白底 + 暖橙强调',
     mode: 'light',
     monacoTheme: 'leazy-light',
     terminal: {
@@ -61,8 +55,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'blue-dark',
-    label: 'VS Code 蓝 · 深色',
-    description: '正统蓝强调 · 深色',
     mode: 'dark',
     monacoTheme: 'leazy-dark-blue',
     terminal: {
@@ -75,8 +67,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'blue-light',
-    label: 'VS Code 蓝 · 浅色',
-    description: '正统蓝强调 · 浅色',
     mode: 'light',
     monacoTheme: 'leazy-light-blue',
     terminal: {
@@ -89,8 +79,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'paper-light',
-    label: '纸感 · 浅色',
-    description: '低蓝光纸面 · 适合长时间阅读',
     mode: 'light',
     monacoTheme: 'leazy-light-paper',
     terminal: {
@@ -103,8 +91,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'darcula-dark',
-    label: 'Darcula · 深色',
-    description: 'JetBrains 灰阶 · 外框亮、编辑面暗',
     mode: 'dark',
     monacoTheme: 'leazy-darcula',
     terminal: {
@@ -117,8 +103,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'darcula-light',
-    label: 'IntelliJ · 浅色',
-    description: 'JetBrains 浅色灰阶 · 蓝强调',
     mode: 'light',
     monacoTheme: 'leazy-intellij-light',
     terminal: {
@@ -131,8 +115,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'solarized-dark',
-    label: 'Solarized · 深色',
-    description: '低对比青灰 · 沉稳护眼',
     mode: 'dark',
     monacoTheme: 'leazy-solarized-dark',
     terminal: {
@@ -145,8 +127,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'solarized-light',
-    label: 'Solarized · 浅色',
-    description: '暖沙纸面 · 经典 Solarized',
     mode: 'light',
     monacoTheme: 'leazy-solarized-light',
     terminal: {
@@ -159,8 +139,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'one-dark',
-    label: 'One Dark',
-    description: 'Atom 深色 · 柔和蓝强调',
     mode: 'dark',
     monacoTheme: 'leazy-one-dark',
     terminal: {
@@ -173,8 +151,6 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'one-light',
-    label: 'One Light',
-    description: 'Atom 浅色 · 清爽蓝强调',
     mode: 'light',
     monacoTheme: 'leazy-one-light',
     terminal: {

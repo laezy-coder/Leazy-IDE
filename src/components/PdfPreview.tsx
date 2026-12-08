@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 import { Icon } from './Icon'
 
 interface PdfPreviewProps {
@@ -10,6 +11,7 @@ interface PdfPreviewProps {
 }
 
 export function PdfPreview({ path, name }: PdfPreviewProps) {
+  const { t } = useI18n()
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -17,7 +19,7 @@ export function PdfPreview({ path, name }: PdfPreviewProps) {
     let cancelled = false
     const leazy = getLeazy()
     if (!leazy) {
-      setError('未检测到桌面桥')
+      setError(t('preview.bridgeMissing'))
       return
     }
     setDataUrl(null)
@@ -30,7 +32,7 @@ export function PdfPreview({ path, name }: PdfPreviewProps) {
     return () => {
       cancelled = true
     }
-  }, [path])
+  }, [path, t])
 
   const openExternally = () => {
     const leazy = getLeazy()
@@ -49,7 +51,7 @@ export function PdfPreview({ path, name }: PdfPreviewProps) {
           className="btn btn-ghost h-6 gap-1 text-[11px]"
         >
           <Icon name="popout" size={12} />
-          用系统程序打开
+          {t('preview.openExternal')}
         </button>
       </div>
       {error ? (
@@ -60,7 +62,7 @@ export function PdfPreview({ path, name }: PdfPreviewProps) {
             onClick={openExternally}
             className="btn h-7 text-[11px]"
           >
-            用系统程序打开
+            {t('preview.openExternal')}
           </button>
         </div>
       ) : dataUrl ? (
@@ -72,7 +74,7 @@ export function PdfPreview({ path, name }: PdfPreviewProps) {
         />
       ) : (
         <div className="flex flex-1 items-center justify-center text-xs text-fg-muted">
-          加载 PDF…
+          {t('preview.loadingPdf')}
         </div>
       )}
     </div>

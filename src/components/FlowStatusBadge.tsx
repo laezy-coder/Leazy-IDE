@@ -1,7 +1,9 @@
 'use client'
 
 import type { FlowStatus } from '@/lib/flowchart-types'
-import { NODE_STATUS_LABELS, statusColorClass } from '@/lib/flowchart-types'
+import { statusColorClass } from '@/lib/flowchart-types'
+import { useI18n } from '@/i18n'
+import { nodeStatusLabel } from '@/i18n/keys'
 
 interface FlowStatusBadgeProps {
   status: FlowStatus | undefined
@@ -16,16 +18,13 @@ export function FlowStatusBadge({
   showLabel = true,
   className = '',
 }: FlowStatusBadgeProps) {
+  const { t } = useI18n()
   const s: FlowStatus = status ?? 'idle'
+  const label = nodeStatusLabel(t, s)
   return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1 ${className}`}
-      title={NODE_STATUS_LABELS[s]}
-    >
+    <span className={`inline-flex shrink-0 items-center gap-1 ${className}`} title={label}>
       <span className={`h-2 w-2 shrink-0 rounded-full ${statusColorClass(s)}`} />
-      {showLabel && (
-        <span className="text-[10px] text-fg-muted">{NODE_STATUS_LABELS[s]}</span>
-      )}
+      {showLabel && <span className="text-[10px] text-fg-muted">{label}</span>}
     </span>
   )
 }

@@ -4,6 +4,7 @@ import { basename, resolve, sep } from 'node:path'
 import type { IpcResult, WorkspaceMeta } from '@shared/ipc.types'
 import { fail, ok } from '@shared/errors'
 import * as persistence from './persistence.service'
+import { m } from '../i18n'
 
 interface WorkspaceRecord {
   meta: WorkspaceMeta
@@ -48,7 +49,7 @@ export async function openSingleFile(
   win: BrowserWindow | null,
 ): Promise<IpcResult<string | null>> {
   const options: Electron.OpenDialogOptions = {
-    title: '打开文件',
+    title: m('mainProcess.openFileTitle'),
     properties: ['openFile'],
   }
   const result = win
@@ -61,7 +62,7 @@ export async function openSingleFile(
   try {
     real = await fsp.realpath(filePath)
   } catch {
-    return fail('E_NOT_FOUND', '文件不存在或无法访问')
+    return fail('E_NOT_FOUND', m('mainProcess.fileUnavailable'))
   }
   authorizeFile(real)
   return ok(real)
@@ -72,17 +73,17 @@ async function resolveWorkspaceRoot(chosen: string): Promise<IpcResult<string>> 
   try {
     root = await fsp.realpath(chosen)
   } catch {
-    return fail('E_NOT_FOUND', '目录不存在或无法访问')
+    return fail('E_NOT_FOUND', m('mainProcess.dirUnavailable'))
   }
   const st = await fsp.stat(root).catch(() => null)
-  if (!st || !st.isDirectory()) return fail('E_NOT_FOUND', '所选路径不是目录')
+  if (!st || !st.isDirectory()) return fail('E_NOT_FOUND', m('mainProcess.notADirectory'))
   return ok(root)
 }
 
 /** 只弹出目录选择框并校验路径，不打开工作区，供“当前窗口/新窗口”选择使用。 */
 export async function pickWorkspace(win: BrowserWindow | null): Promise<IpcResult<string | null>> {
   const options: Electron.OpenDialogOptions = {
-    title: '打开工作区',
+    title: m('mainProcess.openWorkspaceTitle'),
     properties: ['openDirectory'],
   }
   const result = win
@@ -104,7 +105,7 @@ export async function inspectPath(input: {
     const type = st.isDirectory() ? 'directory' : st.isFile() ? 'file' : 'other'
     return ok({ path: real, name: basename(real) || real, type })
   } catch {
-    return fail('E_NOT_FOUND', '路径不存在或无法访问')
+    return fail('E_NOT_FOUND', m('mainProcess.pathUnavailable'))
   }
 }
 

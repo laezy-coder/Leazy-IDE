@@ -9,6 +9,7 @@ import type {
 import { fail, ok } from '@shared/errors'
 import { parseStatusPorcelain } from '@shared/git-parse'
 import { isPathAuthorized } from './workspace.service'
+import { m } from '../i18n'
 
 const execFileAsync = promisify(execFile)
 
@@ -35,18 +36,18 @@ function mapGitError(err: unknown, fallback: string): IpcResult<never> {
   const e = err as { message?: string; stderr?: string; code?: string | number }
   const text = `${e.stderr ?? ''} ${e.message ?? ''}`
   if (e.code === 'ENOENT' || text.includes('ENOENT')) {
-    return fail('E_NOT_FOUND', '未找到 git 命令，请确认已安装 Git')
+    return fail('E_NOT_FOUND', m('mainProcess.gitNotFound'))
   }
   if (text.includes('not a git repository')) {
-    return fail('E_NOT_FOUND', '当前目录不是 Git 仓库')
+    return fail('E_NOT_FOUND', m('mainProcess.notGitRepo'))
   }
   const detail = (e.stderr ?? e.message ?? '').trim()
   return fail('E_INTERNAL', detail || fallback)
 }
 
 function guardScope(cwd: string): IpcResult<never> | null {
-  if (!cwd) return fail('E_PATH_OUT_OF_SCOPE', '未指定工作目录')
-  if (!isPathAuthorized(cwd)) return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+  if (!cwd) return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.noWorkingDir'))
+  if (!isPathAuthorized(cwd)) return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
   return null
 }
 
@@ -63,7 +64,7 @@ export async function status(input: { cwd: string }): Promise<IpcResult<GitStatu
     if (text.includes('not a git repository')) {
       return ok({ isRepo: false, branch: '', ahead: 0, behind: 0, files: [] })
     }
-    return mapGitError(err, 'git status 失败')
+    return mapGitError(err, m('mainProcess.gitStatusFailed'))
   }
 }
 
@@ -91,7 +92,7 @@ export async function log(input: {
       })
     return ok(commits)
   } catch (err) {
-    return mapGitError(err, 'git log 失败')
+    return mapGitError(err, m('mainProcess.gitLogFailed'))
   }
 }
 
@@ -110,7 +111,7 @@ export async function diff(input: {
     const { stdout } = await runGit(input.cwd, args)
     return ok(stdout)
   } catch (err) {
-    return mapGitError(err, 'git diff 失败')
+    return mapGitError(err, m('mainProcess.gitDiffFailed'))
   }
 }
 
@@ -121,12 +122,12 @@ export async function stage(input: {
 }): Promise<IpcResult<void>> {
   const guard = guardScope(input.cwd)
   if (guard) return guard
-  if (input.paths.length === 0) return fail('E_INTERNAL', '未选择文件')
+  if (input.paths.length === 0) return fail('E_INTERNAL', m('mainProcess.noFilesSelected'))
   try {
     await runGit(input.cwd, ['add', '--', ...input.paths])
     return ok(undefined)
   } catch (err) {
-    return mapGitError(err, '暂存失败')
+    return mapGitError(err, m('mainProcess.stageFailed'))
   }
 }
 
@@ -137,7 +138,7 @@ export async function unstage(input: {
 }): Promise<IpcResult<void>> {
   const guard = guardScope(input.cwd)
   if (guard) return guard
-  if (input.paths.length === 0) return fail('E_INTERNAL', '未选择文件')
+  if (input.paths.length === 0) return fail('E_INTERNAL', m('mainProcess.noFilesSelected'))
   try {
     try {
       await runGit(input.cwd, ['reset', 'HEAD', '--', ...input.paths])
@@ -146,7 +147,7 @@ export async function unstage(input: {
     }
     return ok(undefined)
   } catch (err) {
-    return mapGitError(err, '取消暂存失败')
+    return mapGitError(err, m('mainProcess.unstageFailed'))
   }
 }
 
@@ -158,12 +159,12 @@ export async function commit(input: {
   const guard = guardScope(input.cwd)
   if (guard) return guard
   const message = input.message.trim()
-  if (!message) return fail('E_INTERNAL', '提交信息不能为空')
+  if (!message) return fail('E_INTERNAL', m('mainProcess.emptyCommitMessage'))
   try {
     await runGit(input.cwd, ['commit', '-m', message])
     return ok(undefined)
   } catch (err) {
-    return mapGitError(err, '提交失败')
+    return mapGitError(err, m('mainProcess.commitFailed'))
   }
 }
 
@@ -177,7 +178,7 @@ export async function branches(input: { cwd: string }): Promise<IpcResult<GitBra
     const currentRes = await runGit(input.cwd, ['branch', '--show-current'])
     return ok({ current: currentRes.stdout.trim(), all })
   } catch (err) {
-    return mapGitError(err, '读取分支失败')
+    return mapGitError(err, m('mainProcess.listBranchesFailed'))
   }
 }
 
@@ -189,11 +190,11 @@ export async function checkout(input: {
   const guard = guardScope(input.cwd)
   if (guard) return guard
   const branch = input.branch.trim()
-  if (!branch) return fail('E_INTERNAL', '分支名不能为空')
+  if (!branch) return fail('E_INTERNAL', m('mainProcess.emptyBranchName'))
   try {
     await runGit(input.cwd, ['checkout', branch])
     return ok(undefined)
   } catch (err) {
-    return mapGitError(err, '切换分支失败')
+    return mapGitError(err, m('mainProcess.checkoutFailed'))
   }
 }

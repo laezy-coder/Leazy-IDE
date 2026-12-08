@@ -40,8 +40,9 @@ describe('createEmptyGraph', () => {
   it('只包含一个开始节点，不伪造流程', () => {
     const graph = createEmptyGraph()
     expect(graph.nodes).toHaveLength(1)
-    expect(graph.nodes[0]).toMatchObject({ type: 'start', label: '开始', x: 0, y: 0 })
+    expect(graph.nodes[0]).toMatchObject({ type: 'start', label: '', x: 0, y: 0 })
     expect(graph.edges).toEqual([])
+    expect(createEmptyGraph('开始').nodes[0].label).toBe('开始')
   })
 })
 
@@ -149,9 +150,9 @@ describe('连线校验', () => {
 describe('图结构校验', () => {
   it('报告缺失开始/结束节点与孤立节点', () => {
     const issues = validateGraph({ nodes: [node({ id: 'a' })], edges: [] })
-    expect(issues.some((i) => i.message.includes('缺少开始节点') && i.level === 'error')).toBe(true)
-    expect(issues.some((i) => i.message.includes('缺少结束节点') && i.level === 'warn')).toBe(true)
-    expect(issues.some((i) => i.message.includes('孤立节点'))).toBe(true)
+    expect(issues.some((i) => i.key === 'flow.issues.missingStart' && i.level === 'error')).toBe(true)
+    expect(issues.some((i) => i.key === 'flow.issues.missingEnd' && i.level === 'warn')).toBe(true)
+    expect(issues.some((i) => i.key === 'flow.issues.isolated')).toBe(true)
   })
 
   it('报告判断节点缺少分支', () => {
@@ -166,7 +167,9 @@ describe('图结构校验', () => {
         { from: 'd', to: 'e' },
       ],
     })
-    expect(issues.some((i) => i.message.includes('缺少分支') && i.nodeId === 'd')).toBe(true)
+    expect(
+      issues.some((i) => i.key === 'flow.issues.decisionBranch' && i.nodeId === 'd'),
+    ).toBe(true)
   })
 
   it('报告自环、悬空边与重复边', () => {
@@ -178,9 +181,9 @@ describe('图结构校验', () => {
         { from: 's', to: 's' },
       ],
     })
-    expect(issues.some((i) => i.message.includes('自环'))).toBe(true)
-    expect(issues.some((i) => i.message.includes('指向不存在节点'))).toBe(true)
-    expect(issues.some((i) => i.message.includes('重复连线'))).toBe(true)
+    expect(issues.some((i) => i.key === 'flow.issues.selfLoop')).toBe(true)
+    expect(issues.some((i) => i.key === 'flow.issues.danglingEdge')).toBe(true)
+    expect(issues.some((i) => i.key === 'flow.issues.duplicateEdge')).toBe(true)
   })
 
   it('结构完整时无问题', () => {
@@ -257,7 +260,7 @@ describe('序列化与容错解析', () => {
     expect(parsed?.nodes[0].type).toBe('task')
     expect(parsed?.nodes[0].x).toBe(0)
     expect(parsed?.nodes[0].action).toBeUndefined()
-    expect(parsed?.nodes[1].label).toBe('节点')
+    expect(parsed?.nodes[1].label).toBe('b')
     expect(parsed?.edges).toEqual([{ from: 'a', to: 'b', label: undefined }])
   })
 })

@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { IconName } from './Icon'
 import { Icon } from './Icon'
+import { useI18n } from '@/i18n'
+import type { MessageKey } from '@/i18n'
 
 export type BottomPanelTab = 'terminal' | 'debug' | 'problems'
 
-const BOTTOM_PANEL_TABS: { id: BottomPanelTab; label: string; icon: IconName }[] = [
-  { id: 'terminal', label: '终端', icon: 'terminal' },
-  { id: 'debug', label: '调试', icon: 'debug' },
-  { id: 'problems', label: '报错', icon: 'problems' },
+const BOTTOM_PANEL_TABS: { id: BottomPanelTab; labelKey: MessageKey; icon: IconName }[] = [
+  { id: 'terminal', labelKey: 'panels.terminal', icon: 'terminal' },
+  { id: 'debug', labelKey: 'panels.debug', icon: 'debug' },
+  { id: 'problems', labelKey: 'panels.problems', icon: 'problems' },
 ]
 
 const MIN_HEIGHT = 120
@@ -43,6 +45,7 @@ export function BottomPanel({
   children,
 }: BottomPanelProps) {
   const dragRef = useRef<{ startY: number; startHeight: number } | null>(null)
+  const { t } = useI18n()
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -81,7 +84,7 @@ export function BottomPanel({
         <div
           className="h-1.5 shrink-0 cursor-row-resize border-t border-line-subtle transition-colors hover:bg-accent-soft"
           onPointerDown={handleResizeStart}
-          title="拖拽调整高度"
+          title={t('panels.resizeHint')}
         />
       )}
       <div
@@ -103,7 +106,7 @@ export function BottomPanel({
               }`}
             >
               <Icon name={tab.icon} size={13} className={active ? 'text-accent' : ''} />
-              {tab.label}
+              {t(tab.labelKey)}
               {active && (
                 <span className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-accent" />
               )}
@@ -114,7 +117,7 @@ export function BottomPanel({
         <button
           type="button"
           onClick={onToggle}
-          title={collapsed ? '展开底部面板（Ctrl+`）' : '收起底部面板（Ctrl+`）'}
+          title={collapsed ? t('panels.expand') : t('panels.collapse')}
           className="icon-btn"
         >
           <Icon name={collapsed ? 'chevron-up' : 'chevron-down'} size={14} />

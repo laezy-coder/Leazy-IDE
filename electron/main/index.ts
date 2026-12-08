@@ -6,12 +6,24 @@ import { EV } from '@shared/channels'
 import { createMainWindow, getActiveMainWindow, hasMainWindows } from './window'
 import { registerIpc } from './ipc/registry'
 import { setupMenu } from './menu'
-import { initPersistence, isDegraded } from './services/persistence.service'
+import { initPersistence, isDegraded, getSetting } from './services/persistence.service'
 import { stopAll as stopAllWatchers } from './services/watcher.service'
 import { disposeAllTerminals } from './services/terminal.service'
 import { isPathAuthorized } from './services/workspace.service'
 import { createTray, destroyTray } from './tray'
+import { setAppLocale } from './i18n'
 import { registerShellMenu } from './shell-registry'
+import {
+  beginLoggerShutdown,
+  error as logError,
+  flushLogger,
+  info as logInfo,
+  initLogger,
+  installMainErrorHandlers,
+  markStartup,
+  warn as logWarn,
+} from './services/logger.service'
+import { attachPerfWindow, initPerf, isStressMode, runStressMode } from './services/perf.service'
 
 // 兼容：若环境全局设置了 ELECTRON_RUN_AS_NODE=1（如 VS Code 终端），
 // Electron 会以纯 Node 模式启动，导致双击应用无窗口。此时重新以 GUI 模式拉起自身后退出。
@@ -42,6 +54,13 @@ if (process.env.ELECTRON_RUN_AS_NODE === '1' && !process.type) {
   }
   process.exit(0)
 }
+
+// 性能基线可为每次运行指定独立 userData，避免旧数据库/旧缓存干扰冷启动数字。
+if (process.env.LEAZY_PERF_USER_DATA) {
+  app.setPath('userData', process.env.LEAZY_PERF_USER_DATA)
+}
+
+const perfConfig = initPerf()
 
 const MEDIA_SCHEME = 'leazy-media'
 
@@ -130,7 +149,31 @@ if (!gotLock) {
   })
 
   app.whenReady().then(async () => {
+    initLogger()
+    installMainErrorHandlers()
+    markStartup('app-ready')
+    logInfo('app.ready', {
+      version: app.getVersion(),
+      electron: process.versions.electron,
+      node: process.versions.node,
+      userData: app.getPath('userData'),
+      perf: perfConfig
+        ? { workspace: perfConfig.workspacePath ?? null, stress: Boolean(perfConfig.stressFixture) }
+        : null,
+    })
+    // 仅性能基线：写入一条带假密钥的日志，用于端到端验证脱敏（绝不使用真实密钥）。
+    if (process.env.LEAZY_PERF_FAKE_SECRET) {
+      logInfo('perf.redactionCheck', {
+        apiKey: process.env.LEAZY_PERF_FAKE_SECRET,
+        authorization: `Bearer ${process.env.LEAZY_PERF_FAKE_SECRET}`,
+        note: `token=${process.env.LEAZY_PERF_FAKE_SECRET}`,
+      })
+    }
     try {
+      if (isStressMode()) {
+        await runStressMode()
+        return
+      }
       const persistenceReady = initPersistence()
       if (process.env.LEAZY_SMOKE === '1') {
         await persistenceReady
@@ -149,9 +192,12 @@ if (!gotLock) {
         return
       }
       registerIpc()
+      const localeRes = await getSetting('ui.locale')
+      setAppLocale(localeRes.ok ? localeRes.data : null)
       setupMenu(() => getActiveMainWindow())
       registerMediaProtocol()
-      createMainWindow()
+      const win = createMainWindow()
+      attachPerfWindow(win)
       createTray(() => getActiveMainWindow())
 
       setImmediate(() => {
@@ -167,6 +213,7 @@ if (!gotLock) {
         }
       })
     } catch (err) {
+      logError('app.startupFailed', { error: err })
       writeFileSync(
         join(process.cwd(), 'smoke-result.json'),
         JSON.stringify({ ok: false, error: err instanceof Error ? err.stack : String(err) }),
@@ -175,8 +222,21 @@ if (!gotLock) {
     }
   })
 
+  app.on('render-process-gone', (_e, contents, details) => {
+    logError('app.renderProcessGone', {
+      type: contents.getType(),
+      reason: details.reason,
+      exitCode: details.exitCode,
+    })
+  })
+
+  app.on('child-process-gone', (_e, details) => {
+    logWarn('app.childProcessGone', { type: details.type, reason: details.reason, exitCode: details.exitCode })
+  })
+
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
+      logInfo('app.windowAllClosed')
       destroyTray()
       stopAllWatchers()
       disposeAllTerminals()
@@ -185,6 +245,9 @@ if (!gotLock) {
   })
 
   app.on('before-quit', () => {
+    logInfo('app.beforeQuit')
+    beginLoggerShutdown()
+    void flushLogger()
     disposeAllTerminals()
   })
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SearchProgress, SearchResultItem } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 import { EmptyState } from './EmptyState'
 import { Icon, FileIcon } from './Icon'
 
@@ -29,6 +30,7 @@ export function SearchPanel({
   autoFocusToken,
   clearToken,
 }: SearchPanelProps) {
+  const { t } = useI18n()
   const [pattern, setPattern] = useState('')
   const [replacement, setReplacement] = useState('')
   const [isRegex, setIsRegex] = useState(false)
@@ -201,7 +203,12 @@ export function SearchPanel({
     if (!leazy) return
 
     const confirmed = window.confirm(
-      `确认在工作区 ${workspaceName ?? ''} 中将「${pattern}」替换为「${replacement}」？\n此操作将修改 ${results.length} 个文件。`,
+      t('search.confirmReplace', {
+        workspace: workspaceName ?? '',
+        pattern,
+        replacement,
+        files: results.length,
+      }),
     )
     if (!confirmed) return
 
@@ -221,7 +228,12 @@ export function SearchPanel({
         excludeGlob: excludeGlob || undefined,
       })
       if (res.ok) {
-        setReplaceInfo(`已替换 ${res.data.replacedMatches} 处匹配，涉及 ${res.data.replacedFiles} 个文件`)
+        setReplaceInfo(
+          t('search.replaced', {
+            matches: res.data.replacedMatches,
+            files: res.data.replacedFiles,
+          }),
+        )
         void handleSearch()
       } else {
         setError(res.error.message)
@@ -231,7 +243,7 @@ export function SearchPanel({
     } finally {
       setSearching(false)
     }
-  }, [workspacePath, workspaceName, pattern, replacement, isRegex, caseSensitive, wholeWord, includeGlob, excludeGlob, results.length, handleSearch])
+  }, [t, workspacePath, workspaceName, pattern, replacement, isRegex, caseSensitive, wholeWord, includeGlob, excludeGlob, results.length, handleSearch])
 
   const toggleFile = useCallback((path: string) => {
     setExpandedFiles((prev) => {
@@ -258,7 +270,7 @@ export function SearchPanel({
         <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-bg-elevated text-fg-subtle">
           <Icon name="search" size={16} />
         </span>
-        <p className="text-xs text-fg-muted">请先打开工作区</p>
+        <p className="text-xs text-fg-muted">{t('search.noWorkspace')}</p>
       </div>
     )
   }
@@ -275,7 +287,7 @@ export function SearchPanel({
                 mode === 'content' ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:text-fg'
               }`}
             >
-              内容
+              {t('search.content')}
             </button>
             <button
               type="button"
@@ -284,7 +296,7 @@ export function SearchPanel({
                 mode === 'filename' ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:text-fg'
               }`}
             >
-              文件名
+              {t('search.filename')}
             </button>
           </div>
           <div className="flex-1" />
@@ -292,9 +304,9 @@ export function SearchPanel({
             type="button"
             onClick={() => setShowOptions((v) => !v)}
             className={`btn btn-ghost h-6 gap-1 px-1.5 text-[11px] ${showOptions ? 'bg-bg-hover text-fg' : ''}`}
-            title="搜索选项"
+            title={t('search.optionsTitle')}
           >
-            <Icon name="settings" size={13} /> 选项
+            <Icon name="settings" size={13} /> {t('search.options')}
           </button>
         </div>
 
@@ -319,14 +331,14 @@ export function SearchPanel({
                   onClick={() => void handlePickEverything()}
                   className="btn btn-ghost ml-auto h-5 px-1.5 text-[10px]"
                 >
-                  更换
+                  {t('search.change')}
                 </button>
               </div>
 
               {engine === 'filesystem' && engineHint === 'no-cli' && (
                 <div className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 text-warn">
-                    未使用索引 · 安装官方命令行工具 es.exe（只需一次）
+                    {t('search.noCli')}
                   </span>
                   <button
                     type="button"
@@ -334,40 +346,40 @@ export function SearchPanel({
                     disabled={cliInstalling}
                     className="btn btn-primary h-5 shrink-0 px-2 text-[10px]"
                   >
-                    {cliInstalling ? '安装中…' : '安装 es.exe'}
+                    {cliInstalling ? t('search.installing') : t('search.installCli')}
                   </button>
                 </div>
               )}
 
               {engine === 'filesystem' && engineHint === 'not-running' && (
                 <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 text-warn">Everything 未运行 · 启动后使用索引</span>
+                  <span className="min-w-0 flex-1 text-warn">{t('search.notRunning')}</span>
                   <button
                     type="button"
                     onClick={() => void handleStartEverything()}
                     disabled={startingEverything}
                     className="btn btn-primary h-5 shrink-0 px-2 text-[10px]"
                   >
-                    {startingEverything ? '启动中…' : '启动'}
+                    {startingEverything ? t('search.starting') : t('search.start')}
                   </button>
                 </div>
               )}
 
               {engine === 'filesystem' && engineHint === 'unsupported' && (
-                <p className="text-fg-subtle">当前选项不支持索引 · 已使用本地扫描</p>
+                <p className="text-fg-subtle">{t('search.unsupported')}</p>
               )}
 
               {engine === 'filesystem' && engineHint === 'error' && (
-                <p className="text-warn">索引查询失败 · 已使用本地扫描</p>
+                <p className="text-warn">{t('search.indexError')}</p>
               )}
             </div>
           ) : (
             <div className="mb-2 flex items-start gap-2 rounded-md border border-line-subtle bg-bg-base p-2.5">
               <Icon name="search" size={13} className="mt-0.5 shrink-0 text-fg-subtle" />
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-medium text-fg">未接入 Everything</p>
+                <p className="text-[11px] font-medium text-fg">{t('search.notConnectedTitle')}</p>
                 <p className="mt-0.5 text-[10px] leading-relaxed text-fg-subtle">
-                  选择 Everything.exe 后可启用全盘文件名索引。es.exe 只需安装一次，不需要每个目录都装。
+                  {t('search.notConnectedHint')}
                 </p>
               </div>
               <button
@@ -375,7 +387,7 @@ export function SearchPanel({
                 onClick={() => void handlePickEverything()}
                 className="btn btn-primary h-6 shrink-0 px-2 text-[10.5px]"
               >
-                选择
+                {t('search.pick')}
               </button>
             </div>
           )
@@ -388,7 +400,9 @@ export function SearchPanel({
             value={pattern}
             onChange={(e) => setPattern(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={mode === 'content' ? '搜索内容…' : '搜索文件名…'}
+            placeholder={
+              mode === 'content' ? t('search.contentPlaceholder') : t('search.filenamePlaceholder')
+            }
             className="field h-8 min-w-0 flex-1 text-[12px]"
           />
           <button
@@ -397,7 +411,7 @@ export function SearchPanel({
             disabled={searching || !pattern.trim()}
             className={`btn btn-primary h-8 ${compact ? 'px-2 text-[11px]' : 'px-3'}`}
           >
-            {searching ? '搜索中…' : '搜索'}
+            {searching ? t('search.searching') : t('search.searchAction')}
           </button>
         </div>
 
@@ -407,7 +421,7 @@ export function SearchPanel({
               type="text"
               value={replacement}
               onChange={(e) => setReplacement(e.target.value)}
-              placeholder="替换为…"
+              placeholder={t('search.replacePlaceholder')}
               className="field h-8 min-w-0 flex-1 text-[12px]"
             />
             <button
@@ -416,7 +430,7 @@ export function SearchPanel({
               disabled={searching || !pattern.trim() || results.length === 0}
               className="btn h-8 px-3"
             >
-              替换
+              {t('search.replace')}
             </button>
           </div>
         )}
@@ -429,7 +443,7 @@ export function SearchPanel({
               onChange={(e) => setIsRegex(e.target.checked)}
               className="h-3.5 w-3.5 rounded"
             />
-            正则
+            {t('search.regex')}
           </label>
           <label className="flex cursor-pointer select-none items-center gap-1.5 text-[11px] text-fg-muted transition-colors hover:text-fg">
             <input
@@ -438,7 +452,7 @@ export function SearchPanel({
               onChange={(e) => setCaseSensitive(e.target.checked)}
               className="h-3.5 w-3.5 rounded"
             />
-            区分大小写
+            {t('search.caseSensitive')}
           </label>
           {mode === 'content' && (
             <label className="flex cursor-pointer select-none items-center gap-1.5 text-[11px] text-fg-muted transition-colors hover:text-fg">
@@ -448,7 +462,7 @@ export function SearchPanel({
                 onChange={(e) => setWholeWord(e.target.checked)}
                 className="h-3.5 w-3.5 rounded"
               />
-              全词
+              {t('search.wholeWord')}
             </label>
           )}
           {mode === 'content' && (
@@ -457,7 +471,7 @@ export function SearchPanel({
               onClick={() => setShowReplace((v) => !v)}
               className={`btn btn-ghost ml-auto h-6 px-1.5 text-[11px] ${showReplace ? 'bg-bg-hover text-fg' : ''}`}
             >
-              {showReplace ? '隐藏替换' : '替换'}
+              {showReplace ? t('search.hideReplace') : t('search.replace')}
             </button>
           )}
         </div>
@@ -468,14 +482,14 @@ export function SearchPanel({
               type="text"
               value={includeGlob}
               onChange={(e) => setIncludeGlob(e.target.value)}
-              placeholder="包含 glob（如 *.ts,*.tsx）"
+              placeholder={t('search.includePlaceholder')}
               className="field h-8 w-full text-[11px]"
             />
             <input
               type="text"
               value={excludeGlob}
               onChange={(e) => setExcludeGlob(e.target.value)}
-              placeholder="排除 glob（如 *.json,dist）"
+              placeholder={t('search.excludePlaceholder')}
               className="field h-8 w-full text-[11px]"
             />
           </div>
@@ -487,22 +501,31 @@ export function SearchPanel({
 
       <div className="shrink-0 border-b border-line-subtle px-3 py-1.5 text-[11px] text-fg-muted">
         {searching
-          ? '搜索中…'
+          ? t('search.searching')
           : results.length > 0
             ? mode === 'filename'
-              ? `${results.length} 个文件 · ${
-                  engine === 'everything' ? 'Everything 索引' : `已扫描 ${scanned} 个文件`
-                }`
-              : `${results.length} 个文件 · ${totalMatches} 处匹配 · ${
-                  engine === 'index'
-                    ? `内容索引 · ${scanned} 个文件`
-                    : engine === 'everything'
-                      ? 'Everything 索引'
-                      : `已扫描 ${scanned} 个文件`
-                }`
+              ? engine === 'everything'
+                ? t('search.filesEverything', { files: results.length })
+                : t('search.filesScanned', { files: results.length, scanned })
+              : engine === 'index'
+                ? t('search.contentMatchesIndex', {
+                    files: results.length,
+                    matches: totalMatches,
+                    scanned,
+                  })
+                : engine === 'everything'
+                  ? t('search.contentMatchesEverything', {
+                      files: results.length,
+                      matches: totalMatches,
+                    })
+                  : t('search.contentMatchesScanned', {
+                      files: results.length,
+                      matches: totalMatches,
+                      scanned,
+                    })
             : pattern.trim()
-              ? '无匹配结果'
-              : '输入搜索内容后按 Enter'}
+              ? t('search.noResults')
+              : t('search.enterHint')}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto py-1">
@@ -514,8 +537,8 @@ export function SearchPanel({
             <EmptyState
               className="h-full"
               illustration="search"
-              message={`没有找到 “${pattern.trim()}”`}
-              actionLabel="重新搜索"
+              message={t('search.notFound', { pattern: pattern.trim() })}
+              actionLabel={t('search.searchAgain')}
               onAction={() => void handleSearch()}
               shortcut="Ctrl+F"
             />

@@ -11,17 +11,26 @@ import type {
   SymbolLocationKind,
   SymbolSearchResult,
 } from '@shared/ipc.types'
+import { useI18n } from '@/i18n'
 import { ImagePreview } from './ImagePreview'
 import { MarkdownPreview } from './MarkdownPreview'
 import { PdfPreview } from './PdfPreview'
 import { MediaPreview } from './MediaPreview'
 import { OfficePreview } from './OfficePreview'
 import { EditorSkeleton } from './Skeleton'
+import { InlineAiEdit, type InlineAiSelection } from './InlineAiEdit'
 
 const VIEW_KEY = (path: string) => `leazy:view:${path}`
 
 type EditorInstance = Parameters<OnMount>[0]
 type EditorViewState = ReturnType<EditorInstance['saveViewState']>
+
+export interface EditorApplyRequest {
+  token: number
+  path: string
+  mode: 'selection' | 'all'
+  text: string
+}
 
 interface EditorPaneProps {
   tab: EditorTab | null
@@ -33,6 +42,16 @@ interface EditorPaneProps {
   workspacePath?: string | null
   onOpenLocation?: (location: FileLocation) => void
   onShowLocations?: (result: SymbolSearchResult, kind: SymbolLocationKind) => void
+  /** 选区变化时上报，供 AI 对话作为上下文。 */
+  onSelectionChange?: (selection: {
+    path: string
+    startLine: number
+    endLine: number
+    text: string
+  } | null) => void
+  onConfigure?: () => void
+  /** 把 AI 生成的文本写入编辑器（替换选区或整个文件）。 */
+  applyRequest?: EditorApplyRequest | null
 }
 
 export function EditorPane({
@@ -44,17 +63,40 @@ export function EditorPane({
   workspacePath,
   onOpenLocation,
   onShowLocations,
+  onSelectionChange,
+  onConfigure,
+  applyRequest = null,
 }: EditorPaneProps) {
+  const { t } = useI18n()
+  const tRef = useRef(t)
+  tRef.current = t
   const editorRef = useRef<EditorInstance | null>(null)
   const viewPathRef = useRef<string | null>(null)
   const appliedJumpTokenRef = useRef<number | null>(null)
   const registeredEditorRef = useRef<EditorInstance | null>(null)
   const onSaveRef = useRef(onSave)
   const runSymbolRef = useRef<(kind: SymbolLocationKind) => Promise<void>>(async () => {})
+  const tabRef = useRef(tab)
+  const onSelectionChangeRef = useRef(onSelectionChange)
+  const openInlineEditRef = useRef<() => void>(() => {})
+  const appliedApplyTokenRef = useRef<number | null>(null)
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [mountTick, setMountTick] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [inlineEdit, setInlineEdit] = useState<InlineAiSelection | null>(null)
+
+  useEffect(() => {
+    tabRef.current = tab
+  }, [tab])
+
+  useEffect(() => {
+    onSelectionChangeRef.current = onSelectionChange
+  }, [onSelectionChange])
+
+  useEffect(() => {
+    setInlineEdit(null)
+  }, [tab?.path])
 
   useEffect(() => {
     onSaveRef.current = onSave
@@ -65,6 +107,75 @@ export function EditorPane({
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current)
     noticeTimerRef.current = setTimeout(() => setNotice(null), 2600)
   }, [])
+
+  useEffect(() => {
+    openInlineEditRef.current = () => {
+      const editor = editorRef.current
+      const current = tabRef.current
+      if (!editor || !current || current.previewType !== 'none' || current.readOnly) {
+        showNotice(t('editor.aiUnsupported'))
+        return
+      }
+      const selection = editor.getSelection()
+      const model = editor.getModel()
+      if (!selection || !model) return
+      const text = model.getValueInRange(selection)
+      if (!text.trim()) {
+        showNotice(t('editor.selectCodeFirst'))
+        return
+      }
+      setInlineEdit({
+        startLine: selection.startLineNumber,
+        endLine: selection.endLineNumber,
+        text,
+      })
+    }
+  }, [showNotice, t])
+
+  useEffect(() => {
+    if (!applyRequest) return
+    if (appliedApplyTokenRef.current === applyRequest.token) return
+    const editor = editorRef.current
+    const current = tabRef.current
+    if (!editor || !current || applyRequest.path !== current.path) return
+    const model = editor.getModel()
+    if (!model) return
+    const range =
+      applyRequest.mode === 'selection' ? editor.getSelection() : model.getFullModelRange()
+    if (!range || range.isEmpty()) {
+      showNotice(t('editor.selectionLost'))
+      return
+    }
+    appliedApplyTokenRef.current = applyRequest.token
+    editor.pushUndoStop()
+    editor.executeEdits('leazy-ai-apply', [
+      { range, text: applyRequest.text, forceMoveMarkers: true },
+    ])
+    editor.pushUndoStop()
+    editor.focus()
+    showNotice(t('editor.aiApplied'))
+  }, [applyRequest, showNotice, t])
+
+  const handleInlineApply = useCallback(
+    (text: string) => {
+      const editor = editorRef.current
+      const selection = editor?.getSelection()
+      if (!editor || !selection || selection.isEmpty()) {
+        showNotice(t('editor.selectionLostRetry'))
+        setInlineEdit(null)
+        return
+      }
+      editor.pushUndoStop()
+      editor.executeEdits('leazy-ai-inline', [
+        { range: selection, text, forceMoveMarkers: true },
+      ])
+      editor.pushUndoStop()
+      editor.focus()
+      setInlineEdit(null)
+      showNotice(t('editor.aiApplied'))
+    },
+    [showNotice, t],
+  )
 
   useEffect(() => {
     return () => {
@@ -101,7 +212,7 @@ export function EditorPane({
 
       editor.addAction({
         id: 'leazy.goToDefinition',
-        label: '跳转到定义',
+        label: tRef.current('editor.goToDefinition'),
         contextMenuGroupId: 'navigation',
         contextMenuOrder: 1,
         keybindings: [monaco.KeyCode.F12],
@@ -111,13 +222,52 @@ export function EditorPane({
       })
       editor.addAction({
         id: 'leazy.findReferences',
-        label: '查找引用',
+        label: tRef.current('editor.findReferences'),
         contextMenuGroupId: 'navigation',
         contextMenuOrder: 2,
         keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
         run: () => {
           void runSymbolRef.current('reference')
         },
+      })
+
+      editor.addAction({
+        id: 'leazy.aiInlineEdit',
+        label: tRef.current('editor.aiEditSelection'),
+        contextMenuGroupId: 'navigation',
+        contextMenuOrder: 3,
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK],
+        run: () => {
+          openInlineEditRef.current()
+        },
+      })
+
+      let selectionTimer: number | null = null
+      editor.onDidChangeCursorSelection(() => {
+        if (selectionTimer !== null) window.clearTimeout(selectionTimer)
+        selectionTimer = window.setTimeout(() => {
+          const model = editor.getModel()
+          const current = tabRef.current
+          const selection = editor.getSelection()
+          if (!model || !current || !selection) {
+            onSelectionChangeRef.current?.(null)
+            return
+          }
+          const text = model.getValueInRange(selection)
+          if (text.trim()) {
+            onSelectionChangeRef.current?.({
+              path: current.path,
+              startLine: selection.startLineNumber,
+              endLine: selection.endLineNumber,
+              text,
+            })
+          } else {
+            onSelectionChangeRef.current?.(null)
+          }
+        }, 120)
+      })
+      editor.onDidDispose(() => {
+        if (selectionTimer !== null) window.clearTimeout(selectionTimer)
       })
 
       editor.onMouseDown((event) => {
@@ -132,18 +282,32 @@ export function EditorPane({
   }, [])
 
   useEffect(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    const labels: Array<[string, string]> = [
+      ['leazy.goToDefinition', t('editor.goToDefinition')],
+      ['leazy.findReferences', t('editor.findReferences')],
+      ['leazy.aiInlineEdit', t('editor.aiEditSelection')],
+    ]
+    for (const [id, label] of labels) {
+      const action = editor.getAction(id) as { label: string } | null
+      if (action) action.label = label
+    }
+  }, [t, mountTick])
+
+  useEffect(() => {
     runSymbolRef.current = async (kind) => {
       const editor = editorRef.current
       const leazy = getLeazy()
       if (!editor || !leazy || !tab || tab.previewType !== 'none') return
       if (!workspacePath) {
-        showNotice('请先打开一个工作区')
+        showNotice(t('editor.needWorkspace'))
         return
       }
       const position = editor.getPosition()
       const word = position ? editor.getModel()?.getWordAtPosition(position) : null
       if (!word?.word) {
-        showNotice('光标处不是可识别的标识符')
+        showNotice(t('editor.noIdentifier'))
         return
       }
 
@@ -160,7 +324,11 @@ export function EditorPane({
         }
         const result = res.data
         if (result.locations.length === 0) {
-          showNotice(kind === 'definition' ? `未找到 ${word.word} 的定义` : `未找到 ${word.word} 的引用`)
+          showNotice(
+            kind === 'definition'
+              ? t('editor.definitionNotFound', { name: word.word })
+              : t('editor.referenceNotFound', { name: word.word }),
+          )
           return
         }
         if (kind === 'definition' && result.locations.length === 1) {
@@ -169,12 +337,12 @@ export function EditorPane({
         }
         onShowLocations?.(result, kind)
       } catch {
-        showNotice('符号查找失败')
+        showNotice(t('editor.symbolSearchFailed'))
       } finally {
         setBusy(false)
       }
     }
-  }, [onOpenLocation, onShowLocations, showNotice, tab, workspacePath])
+  }, [onOpenLocation, onShowLocations, showNotice, tab, workspacePath, t])
 
   useEffect(() => {
     if (tab?.loading) editorRef.current = null
@@ -231,7 +399,7 @@ export function EditorPane({
   if (!tab) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-fg-muted">
-        <p>选择一个文件以开始编辑</p>
+        <p>{t('editor.selectFileToStart')}</p>
       </div>
     )
   }
@@ -275,7 +443,7 @@ export function EditorPane({
         onChange={handleChange}
         beforeMount={handleBeforeMount}
         onMount={handleMount}
-        loading={<div className="flex h-full items-center justify-center text-sm text-fg-muted">加载编辑器…</div>}
+        loading={<div className="flex h-full items-center justify-center text-sm text-fg-muted">{t('editor.loading')}</div>}
         options={{
           readOnly: tab.readOnly,
           fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace",
@@ -300,8 +468,23 @@ export function EditorPane({
       />
       {busy && (
         <div className="pointer-events-none absolute right-4 top-3 z-10 rounded-md border border-line bg-bg-elevated px-2.5 py-1 text-[11px] text-fg-muted shadow-menu">
-          正在查找…
+          {t('editor.searching')}
         </div>
+      )}
+      {inlineEdit && tab && (
+        <InlineAiEdit
+          open
+          fileName={tab.name}
+          language={tab.language}
+          selection={inlineEdit}
+          themePreset={themePreset}
+          onApply={handleInlineApply}
+          onClose={() => setInlineEdit(null)}
+          onConfigure={() => {
+            setInlineEdit(null)
+            onConfigure?.()
+          }}
+        />
       )}
       {notice && (
         <div

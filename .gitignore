@@ -16,9 +16,10 @@ release/
 prisma/dev.db
 prisma/*.db
 
-# env
+# env（API Key 一律不提交；需要示例时保留 .env.example）
 .env
-.env.local
+.env.*
+!.env.example
 
 # misc
 *.log
@@ -26,3 +27,6 @@ prisma/*.db
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
+# perf baseline results (generated locally, not committed)
+perf-results/
+perf-temp/

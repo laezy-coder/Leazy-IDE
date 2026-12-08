@@ -1,6 +1,7 @@
 import { Menu, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import { EV } from '@shared/channels'
 import type { AppCommand } from '@shared/ipc.types'
+import { m } from './i18n'
 
 function sendCommand(win: BrowserWindow | null, command: AppCommand): void {
   if (win && !win.isDestroyed()) {
@@ -8,77 +9,85 @@ function sendCommand(win: BrowserWindow | null, command: AppCommand): void {
   }
 }
 
+let getWindowRef: (() => BrowserWindow | null) | null = null
+
 export function setupMenu(getWindow: () => BrowserWindow | null): void {
+  getWindowRef = getWindow
+  rebuildMenu()
+}
+
+/** 语言切换后重新生成原生菜单。 */
+export function rebuildMenu(): void {
+  const getWindow = getWindowRef
+  if (!getWindow) return
   const cmd = (command: AppCommand) => () => sendCommand(getWindow(), command)
 
   const template: MenuItemConstructorOptions[] = [
-      {
-        label: '文件',
-        submenu: [
-          { label: '打开工作区…', accelerator: 'CmdOrCtrl+O', click: cmd('open-workspace') },
-          { label: '打开文件…', accelerator: 'CmdOrCtrl+Shift+O', click: cmd('open-file') },
-          { type: 'separator' },
-        { label: '新建文件', accelerator: 'CmdOrCtrl+N', click: cmd('new-file') },
-        { label: '新建文件夹', accelerator: 'CmdOrCtrl+Shift+N', click: cmd('new-folder') },
-        { type: 'separator' },
-        { label: '保存', accelerator: 'CmdOrCtrl+S', click: cmd('save') },
-        { label: '全部保存', accelerator: 'CmdOrCtrl+Shift+S', click: cmd('save-all') },
-        { type: 'separator' },
-        { label: '关闭标签', accelerator: 'CmdOrCtrl+W', click: cmd('close-tab') },
-      ],
-    },
     {
-      label: '编辑',
+      label: m('menu.file'),
       submenu: [
-        { role: 'undo', label: '撤销' },
-        { role: 'redo', label: '重做' },
+        { label: m('menu.openWorkspace'), accelerator: 'CmdOrCtrl+O', click: cmd('open-workspace') },
+        { label: m('menu.openFile'), accelerator: 'CmdOrCtrl+Shift+O', click: cmd('open-file') },
         { type: 'separator' },
-        { role: 'cut', label: '剪切' },
-        { role: 'copy', label: '复制' },
-        { role: 'paste', label: '粘贴' },
-        { role: 'selectAll', label: '全选' },
+        { label: m('menu.newFile'), accelerator: 'CmdOrCtrl+N', click: cmd('new-file') },
+        { label: m('menu.newFolder'), accelerator: 'CmdOrCtrl+Shift+N', click: cmd('new-folder') },
         { type: 'separator' },
-        { label: '查找…', accelerator: 'CmdOrCtrl+F', click: cmd('find-in-files') },
+        { label: m('menu.save'), accelerator: 'CmdOrCtrl+S', click: cmd('save') },
+        { label: m('menu.saveAll'), accelerator: 'CmdOrCtrl+Shift+S', click: cmd('save-all') },
+        { type: 'separator' },
+        { label: m('menu.closeTab'), accelerator: 'CmdOrCtrl+W', click: cmd('close-tab') },
       ],
     },
     {
-      label: '视图',
+      label: m('menu.edit'),
       submenu: [
-        { label: '刷新', accelerator: 'CmdOrCtrl+R', click: cmd('refresh') },
-        { label: '切换主题', accelerator: 'CmdOrCtrl+Shift+T', click: cmd('toggle-theme') },
+        { role: 'undo', label: m('menu.undo') },
+        { role: 'redo', label: m('menu.redo') },
         { type: 'separator' },
-        { role: 'reload', label: '重载窗口' },
-        { role: 'toggleDevTools', label: '开发者工具' },
+        { role: 'cut', label: m('menu.cut') },
+        { role: 'copy', label: m('menu.copy') },
+        { role: 'paste', label: m('menu.paste') },
+        { role: 'selectAll', label: m('menu.selectAll') },
         { type: 'separator' },
-        { role: 'resetZoom', label: '重置缩放' },
-        { role: 'zoomIn', label: '放大' },
-        { role: 'zoomOut', label: '缩小' },
-        { type: 'separator' },
-        { role: 'togglefullscreen', label: '全屏' },
+        { label: m('menu.find'), accelerator: 'CmdOrCtrl+F', click: cmd('find-in-files') },
       ],
     },
     {
-      label: '标签',
+      label: m('menu.view'),
       submenu: [
-        { label: '下一个标签', accelerator: 'CmdOrCtrl+Tab', click: cmd('next-tab') },
-        { label: '上一个标签', accelerator: 'CmdOrCtrl+Shift+Tab', click: cmd('prev-tab') },
+        { label: m('menu.refresh'), accelerator: 'CmdOrCtrl+R', click: cmd('refresh') },
+        { label: m('menu.toggleTheme'), accelerator: 'CmdOrCtrl+Shift+T', click: cmd('toggle-theme') },
+        { type: 'separator' },
+        { role: 'reload', label: m('menu.reloadWindow') },
+        { role: 'toggleDevTools', label: m('menu.devTools') },
+        { type: 'separator' },
+        { role: 'resetZoom', label: m('menu.resetZoom') },
+        { role: 'zoomIn', label: m('menu.zoomIn') },
+        { role: 'zoomOut', label: m('menu.zoomOut') },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: m('menu.fullscreen') },
       ],
     },
     {
-      label: '窗口',
+      label: m('menu.tabs'),
+      submenu: [
+        { label: m('menu.nextTab'), accelerator: 'CmdOrCtrl+Tab', click: cmd('next-tab') },
+        { label: m('menu.prevTab'), accelerator: 'CmdOrCtrl+Shift+Tab', click: cmd('prev-tab') },
+      ],
+    },
+    {
+      label: m('menu.window'),
       role: 'windowMenu',
     },
     {
-      label: '帮助',
+      label: m('menu.help'),
       submenu: [
-        {
-          label: '关于 Leazy IDE',
-          click: cmd('open-settings'),
-        },
+        { label: m('menu.exportDiagnostics'), click: cmd('export-diagnostics') },
+        { type: 'separator' },
+        { label: m('menu.about'), click: cmd('open-settings') },
       ],
     },
   ]
 
-  const menu = Menu.buildFromTemplate(template)
-  Menu.setApplicationMenu(menu)
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }

@@ -10,13 +10,12 @@ import type {
   FlowStatus,
 } from '@/lib/flowchart-types'
 import {
-  NODE_ACTION_LABELS,
   NODE_STATUSES,
-  NODE_STATUS_LABELS,
-  NODE_TYPE_LABELS,
   NODE_TYPES,
   validateGraph,
 } from '@/lib/flowchart-types'
+import { useI18n, type MessageKey } from '@/i18n'
+import { nodeActionLabel, nodeStatusLabel, nodeTypeLabel } from '@/i18n/keys'
 import { Icon } from './Icon'
 
 interface FlowPropertyPanelProps {
@@ -29,6 +28,8 @@ interface FlowPropertyPanelProps {
   onDeleteEdge: () => void
 }
 
+const ACTION_KINDS: FlowActionKind[] = ['none', 'open-file', 'run-script', 'open-folder']
+
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return <span className="text-[11px] text-fg-muted">{children}</span>
 }
@@ -38,10 +39,14 @@ function buildAction(kind: FlowActionKind, target?: string): FlowAction | undefi
   return { kind, target }
 }
 
-function actionTargetMeta(kind: FlowActionKind): { label: string; placeholder: string } {
-  if (kind === 'open-file') return { label: '文件路径', placeholder: '如 src/index.ts' }
-  if (kind === 'open-folder') return { label: '目录路径', placeholder: '如 src/components' }
-  return { label: '脚本命令', placeholder: '如 npm run build' }
+function actionTargetMeta(kind: FlowActionKind): { labelKey: MessageKey; placeholderKey: MessageKey } {
+  if (kind === 'open-file') {
+    return { labelKey: 'flow.filePath', placeholderKey: 'flow.filePathPlaceholder' }
+  }
+  if (kind === 'open-folder') {
+    return { labelKey: 'flow.folderPath', placeholderKey: 'flow.folderPathPlaceholder' }
+  }
+  return { labelKey: 'flow.scriptPath', placeholderKey: 'flow.scriptPathPlaceholder' }
 }
 
 export function FlowPropertyPanel({
@@ -53,6 +58,7 @@ export function FlowPropertyPanel({
   onUpdateEdge,
   onDeleteEdge,
 }: FlowPropertyPanelProps) {
+  const { t } = useI18n()
   const issues = selectedNode || selectedEdge ? [] : validateGraph(graph)
   const actionKind = selectedNode?.action?.kind ?? 'none'
   const actionTarget = selectedNode?.action?.target ?? ''
@@ -61,61 +67,61 @@ export function FlowPropertyPanel({
   return (
     <div className="flex w-56 shrink-0 flex-col border-l border-line-subtle bg-bg-panel">
       <div className="flex h-9 shrink-0 items-center border-b border-line-subtle px-3 text-[10px] font-medium uppercase tracking-wider text-fg-subtle">
-        属性
+        {t('flow.properties')}
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3">
         {selectedNode ? (
           <div className="space-y-3">
             <label className="block">
-              <FieldLabel>名称</FieldLabel>
+              <FieldLabel>{t('flow.name')}</FieldLabel>
               <input
                 value={selectedNode.label}
                 onChange={(e) => onUpdateNode({ label: e.target.value })}
-                placeholder="节点名称"
+                placeholder={t('flow.nodeNamePlaceholder')}
                 className="field mt-1 text-[12px]"
               />
             </label>
             <label className="block">
-              <FieldLabel>说明</FieldLabel>
+              <FieldLabel>{t('flow.description')}</FieldLabel>
               <textarea
                 value={selectedNode.description ?? ''}
                 onChange={(e) => onUpdateNode({ description: e.target.value })}
-                placeholder="这一步要做什么"
+                placeholder={t('flow.descriptionPlaceholder')}
                 rows={2}
                 className="field mt-1 h-16 resize-none py-1.5 text-[12px]"
               />
             </label>
             <label className="block">
-              <FieldLabel>类型</FieldLabel>
+              <FieldLabel>{t('flow.type')}</FieldLabel>
               <select
                 value={selectedNode.type}
                 onChange={(e) => onUpdateNode({ type: e.target.value as FlowNodeType })}
                 className="field mt-1 text-[12px]"
               >
-                {NODE_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {NODE_TYPE_LABELS[t]}
+                {NODE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {nodeTypeLabel(t, type)}
                   </option>
                 ))}
               </select>
             </label>
             <label className="block">
-              <FieldLabel>状态</FieldLabel>
+              <FieldLabel>{t('flow.status')}</FieldLabel>
               <select
                 value={selectedNode.status ?? 'idle'}
                 onChange={(e) => onUpdateNode({ status: e.target.value as FlowStatus })}
                 className="field mt-1 text-[12px]"
               >
-                {NODE_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {NODE_STATUS_LABELS[s]}
+                {NODE_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {nodeStatusLabel(t, status)}
                   </option>
                 ))}
               </select>
             </label>
             <div>
               <label className="block">
-                <FieldLabel>动作</FieldLabel>
+                <FieldLabel>{t('flow.action')}</FieldLabel>
                 <select
                   value={actionKind}
                   onChange={(e) =>
@@ -125,29 +131,32 @@ export function FlowPropertyPanel({
                   }
                   className="field mt-1 text-[12px]"
                 >
-                  {(Object.keys(NODE_ACTION_LABELS) as FlowActionKind[]).map((kind) => (
+                  {ACTION_KINDS.map((kind) => (
                     <option key={kind} value={kind}>
-                      {NODE_ACTION_LABELS[kind]}
+                      {nodeActionLabel(t, kind)}
                     </option>
                   ))}
                 </select>
               </label>
               {actionKind !== 'none' && (
                 <label className="mt-2 block">
-                  <FieldLabel>{targetMeta.label}</FieldLabel>
+                  <FieldLabel>{t(targetMeta.labelKey)}</FieldLabel>
                   <input
                     value={actionTarget}
                     onChange={(e) =>
                       onUpdateNode({ action: buildAction(actionKind, e.target.value) })
                     }
-                    placeholder={targetMeta.placeholder}
+                    placeholder={t(targetMeta.placeholderKey)}
                     className="field mt-1 text-[12px]"
                   />
                 </label>
               )}
             </div>
             <div className="font-mono text-[10px] tabular-nums text-fg-subtle">
-              坐标 ({Math.round(selectedNode.x)}, {Math.round(selectedNode.y)})
+              {t('flow.coords', {
+                x: Math.round(selectedNode.x),
+                y: Math.round(selectedNode.y),
+              })}
             </div>
             <button
               type="button"
@@ -155,17 +164,17 @@ export function FlowPropertyPanel({
               className="btn btn-ghost w-full gap-1.5 text-danger hover:text-danger"
             >
               <Icon name="trash" size={12} />
-              删除节点
+              {t('flow.deleteNode')}
             </button>
           </div>
         ) : selectedEdge ? (
           <div className="space-y-3">
             <label className="block">
-              <FieldLabel>条件 / 连线标签</FieldLabel>
+              <FieldLabel>{t('flow.edgeLabel')}</FieldLabel>
               <input
                 value={selectedEdge.label ?? ''}
                 onChange={(e) => onUpdateEdge(e.target.value)}
-                placeholder="如：是 / 否"
+                placeholder={t('flow.edgePlaceholder')}
                 className="field mt-1 text-[12px]"
               />
             </label>
@@ -178,18 +187,18 @@ export function FlowPropertyPanel({
               className="btn btn-ghost w-full gap-1.5 text-danger hover:text-danger"
             >
               <Icon name="trash" size={12} />
-              删除连线
+              {t('flow.deleteEdge')}
             </button>
           </div>
         ) : (
           <div className="space-y-2 text-[11px] text-fg-muted">
-            <div className="text-[12px] font-semibold text-fg">流程概要</div>
+            <div className="text-[12px] font-semibold text-fg">{t('flow.summary')}</div>
             <div className="flex items-center justify-between rounded-md bg-bg-base px-2.5 py-1.5">
-              <span>节点</span>
+              <span>{t('flow.nodesLabel')}</span>
               <span className="font-mono tabular-nums text-fg">{graph.nodes.length}</span>
             </div>
             <div className="flex items-center justify-between rounded-md bg-bg-base px-2.5 py-1.5">
-              <span>连线</span>
+              <span>{t('flow.edgesLabel')}</span>
               <span className="font-mono tabular-nums text-fg">{graph.edges.length}</span>
             </div>
             {issues.length > 0 && (
@@ -201,13 +210,13 @@ export function FlowPropertyPanel({
                       issue.level === 'error' ? 'text-danger' : 'text-warn'
                     }`}
                   >
-                    {issue.message}
+                    {t(issue.key, issue.params)}
                   </div>
                 ))}
               </div>
             )}
-            {issues.length === 0 && <div className="text-ok">结构完整</div>}
-            <p className="pt-2 leading-relaxed text-fg-subtle">选中节点或连线后可在此编辑属性</p>
+            {issues.length === 0 && <div className="text-ok">{t('flow.structureOk')}</div>}
+            <p className="pt-2 leading-relaxed text-fg-subtle">{t('flow.selectHint')}</p>
           </div>
         )}
       </div>

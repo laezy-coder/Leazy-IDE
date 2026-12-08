@@ -1,6 +1,7 @@
 'use client'
 
 import { FileIcon, Icon } from './Icon'
+import { useI18n } from '@/i18n'
 
 interface BreadcrumbsProps {
   path: string
@@ -28,6 +29,7 @@ export function Breadcrumbs({
   workspaceName,
   onOpenFolder,
 }: BreadcrumbsProps) {
+  const { t } = useI18n()
   const sep = path.includes('\\') ? '\\' : '/'
   const parts = splitPath(path)
   const rootParts = workspacePath ? splitPath(workspacePath) : []
@@ -46,7 +48,7 @@ export function Breadcrumbs({
 
   return (
     <nav
-      aria-label="文件路径"
+      aria-label={t('editor.pathAria')}
       className="flex h-7 shrink-0 items-center gap-0.5 overflow-hidden border-b border-line-subtle bg-bg-base px-2 text-[11px]"
     >
       <span className="mr-1 flex shrink-0 items-center text-fg-subtle">

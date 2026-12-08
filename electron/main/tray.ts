@@ -2,10 +2,13 @@ import { Tray, Menu, nativeImage, app, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { EV } from '@shared/channels'
 import * as persistence from './services/persistence.service'
+import { m } from './i18n'
 
 let tray: Tray | null = null
+let getWindowRef: (() => BrowserWindow | null) | null = null
 
 export function createTray(getWindow: () => BrowserWindow | null): Tray {
+  getWindowRef = getWindow
   const iconPath = join(__dirname, '../../resources/tray-icon.png')
   const icon = nativeImage.createFromPath(iconPath)
   if (!icon.isEmpty()) icon.resize({ width: 16, height: 16 })
@@ -27,6 +30,11 @@ export function createTray(getWindow: () => BrowserWindow | null): Tray {
   return tray
 }
 
+/** 语言切换后重建托盘菜单。 */
+export function refreshTrayMenu(): void {
+  if (getWindowRef) updateTrayMenu(getWindowRef)
+}
+
 function updateTrayMenu(getWindow: () => BrowserWindow | null): void {
   if (!tray) return
   void persistence.listRecentWorkspaces(10).then((res) => {
@@ -46,7 +54,7 @@ function updateTrayMenu(getWindow: () => BrowserWindow | null): void {
 
     const menu = Menu.buildFromTemplate([
       {
-        label: '显示主窗口',
+        label: m('menu.showMainWindow'),
         click: () => {
           const w = getWindow()
           if (w && !w.isDestroyed()) { w.show(); w.focus() }
@@ -54,9 +62,9 @@ function updateTrayMenu(getWindow: () => BrowserWindow | null): void {
       },
       { type: 'separator' },
       ...(wsItems.length > 0
-        ? [{ label: '最近工作区', enabled: false } as Electron.MenuItemConstructorOptions, ...wsItems, { type: 'separator' } as Electron.MenuItemConstructorOptions]
+        ? [{ label: m('menu.recentWorkspaces'), enabled: false } as Electron.MenuItemConstructorOptions, ...wsItems, { type: 'separator' } as Electron.MenuItemConstructorOptions]
         : []),
-      { label: '退出', click: () => app.quit() },
+      { label: m('menu.quit'), click: () => app.quit() },
     ])
     tray.setContextMenu(menu)
   })

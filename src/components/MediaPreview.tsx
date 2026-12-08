@@ -1,6 +1,7 @@
 'use client'
 
 import { toMediaUrl } from '@/lib/media'
+import { useI18n } from '@/i18n'
 
 interface MediaPreviewProps {
   path: string
@@ -9,6 +10,7 @@ interface MediaPreviewProps {
 }
 
 export function MediaPreview({ path, name, kind }: MediaPreviewProps) {
+  const { t } = useI18n()
   const src = toMediaUrl(path)
 
   return (
@@ -27,7 +29,7 @@ export function MediaPreview({ path, name, kind }: MediaPreviewProps) {
             autoPlay={false}
             className="max-h-full max-w-full rounded-md bg-bg-base shadow-menu"
           >
-            当前环境不支持视频播放
+            {t('preview.videoUnsupported')}
           </video>
         ) : (
           <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-card border border-line-subtle bg-bg-panel p-6 shadow-panel">
@@ -42,7 +44,7 @@ export function MediaPreview({ path, name, kind }: MediaPreviewProps) {
               {name}
             </p>
             <audio src={src} controls className="w-full">
-              当前环境不支持音频播放
+              {t('preview.audioUnsupported')}
             </audio>
           </div>
         )}

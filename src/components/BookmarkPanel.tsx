@@ -1,6 +1,7 @@
 'use client'
 
 import type { BookmarkItem } from '@shared/ipc.types'
+import { useI18n } from '@/i18n'
 import { FileIcon, Icon } from './Icon'
 
 interface BookmarkPanelProps {
@@ -17,14 +18,15 @@ function baseName(path: string): string {
 }
 
 export function BookmarkPanel({ items, loading, activePath, onOpen, onRemove }: BookmarkPanelProps) {
+  const { t } = useI18n()
   if (loading && items.length === 0) {
-    return <p className="px-3 py-3 text-[11px] text-fg-muted">读取中…</p>
+    return <p className="px-3 py-3 text-[11px] text-fg-muted">{t('bookmarks.reading')}</p>
   }
 
   if (items.length === 0) {
     return (
       <p className="px-3 py-3 text-[11px] leading-relaxed text-fg-muted">
-        暂无收藏。右键文件或文件夹，选择「收藏」。
+        {t('bookmarks.empty')}
       </p>
     )
   }
@@ -45,7 +47,7 @@ export function BookmarkPanel({ items, loading, activePath, onOpen, onRemove }: 
                 type="button"
                 onClick={() => onOpen(item)}
                 className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-[12px]"
-                title={missing ? `路径已不存在：${item.path}` : item.path}
+                title={missing ? t('bookmarks.missing', { path: item.path }) : item.path}
               >
                 <span className="flex w-4 shrink-0 items-center justify-center text-fg-subtle">
                   {item.kind === 'directory' ? (
@@ -61,7 +63,7 @@ export function BookmarkPanel({ items, loading, activePath, onOpen, onRemove }: 
               <button
                 type="button"
                 onClick={() => onRemove(item)}
-                title="取消收藏"
+                title={t('bookmarks.remove')}
                 className="icon-btn mr-0.5 h-6 w-6 shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
               >
                 <Icon name="x" size={12} />

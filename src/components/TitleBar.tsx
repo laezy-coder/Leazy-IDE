@@ -1,9 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppCommand } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
 import { THEME_PRESETS, type ThemePresetId } from '@/lib/theme-presets'
+import { useI18n } from '@/i18n'
+import { themeLabelKey } from '@/i18n/keys'
+import type { Translate } from '@/i18n/types'
 import { Icon } from './Icon'
 
 interface TitleBarProps {
@@ -33,57 +36,62 @@ interface MenuGroup {
   items: MenuItem[]
 }
 
-const MENUS: MenuGroup[] = [
-  {
-    label: '文件',
-    items: [
-      { label: '打开工作区…', shortcut: 'Ctrl+O', command: 'open-workspace' },
-      { label: '打开文件…', shortcut: 'Ctrl+Shift+O', command: 'open-file' },
-      { separator: true },
-      { label: '新建文件', shortcut: 'Ctrl+N', command: 'new-file' },
-      { label: '新建文件夹', shortcut: 'Ctrl+Shift+N', command: 'new-folder' },
-      { separator: true },
-      { label: '保存', shortcut: 'Ctrl+S', command: 'save' },
-      { label: '全部保存', shortcut: 'Ctrl+Shift+S', command: 'save-all' },
-      { separator: true },
-      { label: '关闭标签', shortcut: 'Ctrl+W', command: 'close-tab' },
-    ],
-  },
-  {
-    label: '编辑',
-    items: [
-      { label: '查找…', shortcut: 'Ctrl+F', command: 'find-in-files' },
-    ],
-  },
-  {
-    label: '视图',
-    items: [
-      { label: '刷新', shortcut: 'Ctrl+R', command: 'refresh' },
-      { label: '切换主题', shortcut: 'Ctrl+Shift+T', command: 'toggle-theme' },
-      { separator: true },
-      ...THEME_PRESETS.map((preset) => ({ label: preset.label, preset: preset.id })),
-    ],
-  },
-  {
-    label: '历史',
-    items: [
-      { label: '打开历史记录', command: 'open-history' },
-    ],
-  },
-  {
-    label: '标签',
-    items: [
-      { label: '下一个标签', shortcut: 'Ctrl+Tab', command: 'next-tab' },
-      { label: '上一个标签', shortcut: 'Ctrl+Shift+Tab', command: 'prev-tab' },
-    ],
-  },
-  {
-    label: '帮助',
-    items: [
-      { label: '关于 Leazy IDE', command: 'open-settings' },
-    ],
-  },
-]
+function buildMenus(t: Translate): MenuGroup[] {
+  return [
+    {
+      label: t('titleBar.file'),
+      items: [
+        { label: t('titleBar.openWorkspace'), shortcut: 'Ctrl+O', command: 'open-workspace' },
+        { label: t('titleBar.openFile'), shortcut: 'Ctrl+Shift+O', command: 'open-file' },
+        { separator: true },
+        { label: t('titleBar.newFile'), shortcut: 'Ctrl+N', command: 'new-file' },
+        { label: t('titleBar.newFolder'), shortcut: 'Ctrl+Shift+N', command: 'new-folder' },
+        { separator: true },
+        { label: t('titleBar.save'), shortcut: 'Ctrl+S', command: 'save' },
+        { label: t('titleBar.saveAll'), shortcut: 'Ctrl+Shift+S', command: 'save-all' },
+        { separator: true },
+        { label: t('titleBar.closeTab'), shortcut: 'Ctrl+W', command: 'close-tab' },
+      ],
+    },
+    {
+      label: t('titleBar.edit'),
+      items: [
+        { label: t('titleBar.find'), shortcut: 'Ctrl+F', command: 'find-in-files' },
+      ],
+    },
+    {
+      label: t('titleBar.view'),
+      items: [
+        { label: t('titleBar.refresh'), shortcut: 'Ctrl+R', command: 'refresh' },
+        { label: t('titleBar.toggleTheme'), shortcut: 'Ctrl+Shift+T', command: 'toggle-theme' },
+        { separator: true },
+        ...THEME_PRESETS.map((preset) => ({
+          label: t(themeLabelKey(preset.id)),
+          preset: preset.id,
+        })),
+      ],
+    },
+    {
+      label: t('titleBar.history'),
+      items: [
+        { label: t('titleBar.openHistory'), command: 'open-history' },
+      ],
+    },
+    {
+      label: t('titleBar.tabs'),
+      items: [
+        { label: t('titleBar.nextTab'), shortcut: 'Ctrl+Tab', command: 'next-tab' },
+        { label: t('titleBar.prevTab'), shortcut: 'Ctrl+Shift+Tab', command: 'prev-tab' },
+      ],
+    },
+    {
+      label: t('titleBar.help'),
+      items: [
+        { label: t('titleBar.about'), command: 'open-settings' },
+      ],
+    },
+  ]
+}
 
 export function TitleBar({
   workspaceName,
@@ -101,6 +109,8 @@ export function TitleBar({
   const [openMenu, setOpenMenu] = useState<number | null>(null)
   const [maximized, setMaximized] = useState(false)
   const barRef = useRef<HTMLDivElement>(null)
+  const { t } = useI18n()
+  const menus = useMemo(() => buildMenus(t), [t])
 
   useEffect(() => {
     const leazy = getLeazy()
@@ -160,7 +170,7 @@ export function TitleBar({
       </div>
 
       <nav className="titlebar-no-drag flex items-center gap-0.5">
-        {MENUS.map((group, i) => (
+        {menus.map((group, i) => (
           <div key={group.label} className="relative">
             <button
               type="button"
@@ -216,7 +226,7 @@ export function TitleBar({
 
       <div className="titlebar-no-drag ml-3 flex min-w-0 items-center gap-1.5 rounded-md bg-bg-elevated px-2 py-1 text-[11px] text-fg-muted">
         <Icon name="folder" size={12} className="shrink-0 text-fg-subtle" />
-        <span className="truncate">{workspaceName ?? '未打开工作区'}</span>
+        <span className="truncate">{workspaceName ?? t('titleBar.noWorkspace')}</span>
       </div>
 
       <div className="flex-1" />
@@ -229,7 +239,7 @@ export function TitleBar({
           className="btn btn-primary gap-1.5"
         >
           <Icon name="folder-open" size={13} />
-          打开工作区
+          {t('titleBar.openWorkspaceCta')}
         </button>
         <button
           type="button"
@@ -238,23 +248,23 @@ export function TitleBar({
           className="btn gap-1.5"
         >
           <Icon name="file" size={13} />
-          打开文件
+          {t('titleBar.openFileCta')}
         </button>
         <button
           type="button"
           onClick={onOpenAi}
           disabled={!bridgeReady}
-          title="Laezy AI 助手"
+          title={t('titleBar.aiAssistant')}
           className="btn gap-1.5"
         >
           <Icon name="sparkles" size={13} className="text-accent" />
           Laezy
         </button>
         <span className="mx-1 h-5 w-px bg-line" />
-        <button type="button" onClick={onToggleTheme} title="切换主题" className="icon-btn">
+        <button type="button" onClick={onToggleTheme} title={t('titleBar.toggleTheme')} className="icon-btn">
           <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={14} />
         </button>
-        <button type="button" onClick={onOpenSettings} title="设置" className="icon-btn">
+        <button type="button" onClick={onOpenSettings} title={t('titleBar.settings')} className="icon-btn">
           <Icon name="settings" size={14} />
         </button>
       </div>
@@ -263,7 +273,7 @@ export function TitleBar({
         <button
           type="button"
           onClick={() => handleWindow('minimize')}
-          title="最小化"
+          title={t('titleBar.minimize')}
           className="flex w-[46px] items-center justify-center text-fg-muted transition-colors hover:bg-bg-hover hover:text-fg"
         >
           <Icon name="window-minimize" size={14} />
@@ -271,7 +281,7 @@ export function TitleBar({
         <button
           type="button"
           onClick={() => handleWindow('toggleMaximize')}
-          title={maximized ? '还原' : '最大化'}
+          title={maximized ? t('titleBar.restore') : t('titleBar.maximize')}
           className="flex w-[46px] items-center justify-center text-fg-muted transition-colors hover:bg-bg-hover hover:text-fg"
         >
           <Icon name={maximized ? 'window-restore' : 'window-maximize'} size={12} />
@@ -279,7 +289,7 @@ export function TitleBar({
         <button
           type="button"
           onClick={() => handleWindow('close')}
-          title="关闭"
+          title={t('titleBar.closeWindow')}
           className="flex w-[46px] items-center justify-center text-fg-muted transition-colors hover:bg-danger hover:text-white"
         >
           <Icon name="x" size={14} />

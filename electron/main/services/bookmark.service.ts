@@ -10,6 +10,7 @@ import type {
 import { fail, failFromError, ok } from '@shared/errors'
 import { isPathAuthorized, normalizePathKey } from './workspace.service'
 import * as persistence from './persistence.service'
+import { m } from '../i18n'
 
 function validateRoot(root: unknown): root is string {
   return typeof root === 'string' && root.length > 0 && isPathAuthorized(root)
@@ -34,7 +35,7 @@ async function kindOf(path: string): Promise<BookmarkItem['kind']> {
 
 export async function listBookmarks(input: BookmarkRootInput): Promise<IpcResult<BookmarkItem[]>> {
   if (!validateRoot(input?.root)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '工作区未授权')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.workspaceUnauthorized'))
   }
   const stored = await persistence.listBookmarks(resolve(input.root))
   if (!stored.ok) return stored
@@ -51,19 +52,19 @@ export async function listBookmarks(input: BookmarkRootInput): Promise<IpcResult
     )
     return ok(items)
   } catch (err) {
-    return failFromError(err, '读取书签失败')
+    return failFromError(err, m('mainProcess.readBookmarksFailed'))
   }
 }
 
 export async function addBookmark(input: BookmarkAddInput): Promise<IpcResult<void>> {
   if (!validateRoot(input?.root)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '工作区未授权')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.workspaceUnauthorized'))
   }
   if (typeof input.path !== 'string' || input.path.length === 0 || !isPathAuthorized(input.path)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
   }
   if (!isWithin(input.root, input.path)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '路径不在当前工作区内')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathOutsideWorkspace'))
   }
   const label = input.label?.trim().slice(0, 200) || undefined
   return persistence.addBookmark(resolve(input.root), resolve(input.path), label)
@@ -71,10 +72,10 @@ export async function addBookmark(input: BookmarkAddInput): Promise<IpcResult<vo
 
 export async function removeBookmark(input: BookmarkRemoveInput): Promise<IpcResult<void>> {
   if (!validateRoot(input?.root)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '工作区未授权')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.workspaceUnauthorized'))
   }
   if (typeof input.path !== 'string' || input.path.length === 0) {
-    return fail('E_NOT_FOUND', '书签路径无效')
+    return fail('E_NOT_FOUND', m('mainProcess.invalidBookmark'))
   }
   return persistence.removeBookmark(resolve(input.root), resolve(input.path))
 }

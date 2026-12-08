@@ -14,8 +14,18 @@ import * as docSync from '../services/doc-sync.service'
 import * as symbols from '../services/symbol.service'
 import * as secrets from '../services/secret.service'
 import * as ai from '../services/ai.service'
+import * as agentApproval from '../services/agent-approval.service'
+import * as agentRollback from '../services/agent-rollback.service'
+import * as agentRun from '../services/agent-run.service'
 import * as bookmarks from '../services/bookmark.service'
+import * as diagnostics from '../services/diagnostics.service'
+import * as logger from '../services/logger.service'
+import { onRendererReady } from '../services/perf.service'
+import { m, setAppLocale } from '../i18n'
+import { rebuildMenu } from '../menu'
+import { refreshTrayMenu } from '../tray'
 import {
+  createChatWindow,
   createMainWindow,
   createPanelWindow,
   getPanelConfig,
@@ -31,6 +41,13 @@ function senderWindow(e: IpcMainInvokeEvent): BrowserWindow | null {
  */
 export function registerIpc(): void {
   ipcMain.handle(CH.app.ping, async () => ok('pong'))
+  ipcMain.on(CH.app.rendererReady, (_e, input: import('@shared/ipc.types').RendererReadyInput) => {
+    onRendererReady(input ?? {})
+  })
+  ipcMain.on(CH.logs.report, (_e, input: import('@shared/ipc.types').RendererLogInput) => {
+    logger.logRendererReport(input ?? {})
+  })
+  ipcMain.handle(CH.diagnostics.export, async (e) => diagnostics.exportDiagnostics(senderWindow(e)))
   ipcMain.handle(CH.app.showInFolder, async (_e, input: { path: string }) => {
     shell.showItemInFolder(input.path)
     return ok(undefined)
@@ -41,7 +58,7 @@ export function registerIpc(): void {
   })
   ipcMain.handle(CH.app.openPath, async (_e, input: { path: string }) => {
     if (!workspace.isPathAuthorized(input.path)) {
-      return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+      return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
     }
     const err = await shell.openPath(input.path)
     if (err) return fail('E_INTERNAL', err)
@@ -50,8 +67,8 @@ export function registerIpc(): void {
   ipcMain.handle(CH.app.pickEverything, async (e) => {
     const win = senderWindow(e)
     const options: OpenDialogOptions = {
-      title: '选择 Everything 可执行文件',
-      buttonLabel: '选择',
+      title: m('mainProcess.pickEverythingTitle'),
+      buttonLabel: m('mainProcess.choose'),
       properties: ['openFile'],
       filters: [{ name: 'Everything', extensions: ['exe'] }],
     }
@@ -81,7 +98,7 @@ export function registerIpc(): void {
   ipcMain.handle(CH.workspace.openInNewWindow, async (e, input: { path: string }) => {
     const res = await workspace.openWorkspace(senderWindow(e), { path: input.path })
     if (!res.ok) return fail(res.error.code, res.error.message)
-    if (!res.data) return fail('E_NOT_FOUND', '目录不存在或无法访问')
+    if (!res.data) return fail('E_NOT_FOUND', m('mainProcess.dirUnavailable'))
     try {
       createMainWindow({ workspacePath: res.data.path })
     } catch (err) {
@@ -126,8 +143,8 @@ export function registerIpc(): void {
   ipcMain.handle(CH.fs.pickDirectory, async (e, input?: { defaultPath?: string }) => {
     const win = senderWindow(e)
     const options: OpenDialogOptions = {
-      title: '移动到…',
-      buttonLabel: '移动到此文件夹',
+      title: m('mainProcess.moveToTitle'),
+      buttonLabel: m('mainProcess.moveHere'),
       properties: ['openDirectory', 'createDirectory'],
       defaultPath: input?.defaultPath,
     }
@@ -154,9 +171,15 @@ export function registerIpc(): void {
   ipcMain.handle(CH.settings.get, async (_e, input: { key: string }) =>
     persistence.getSetting(input.key),
   )
-  ipcMain.handle(CH.settings.set, async (_e, input: { key: string; value: string }) =>
-    persistence.setSetting(input.key, input.value),
-  )
+  ipcMain.handle(CH.settings.set, async (_e, input: { key: string; value: string }) => {
+    const res = await persistence.setSetting(input.key, input.value)
+    if (res.ok && input.key === 'ui.locale') {
+      setAppLocale(input.value)
+      rebuildMenu()
+      refreshTrayMenu()
+    }
+    return res
+  })
 
   // symbols
   ipcMain.handle(CH.symbols.definition, async (_e, input: import('@shared/ipc.types').SymbolQuery) =>
@@ -180,6 +203,39 @@ export function registerIpc(): void {
   ipcMain.handle(CH.ai.cancel, async (e, input: { requestId: string }) =>
     ai.cancelChat(e.sender, input.requestId),
   )
+  ipcMain.handle(CH.ai.approve, async (e, input: import('@shared/ipc.types').AiAgentApprovalInput) =>
+    ai.approveChat(e.sender, input),
+  )
+
+  // agent（自动批准规则、运行记录与回滚）
+  ipcMain.handle(CH.agent.rulesList, async () => agentApproval.listApprovalRules())
+  ipcMain.handle(
+    CH.agent.rulesAdd,
+    async (_e, input: import('@shared/ipc.types').AgentApprovalRuleInput) =>
+      agentApproval.addApprovalRule(input),
+  )
+  ipcMain.handle(CH.agent.rulesRemove, async (_e, input: { id: string }) =>
+    agentApproval.removeApprovalRule(input?.id),
+  )
+  ipcMain.handle(
+    CH.agent.runsList,
+    async (_e, input?: { workspacePath?: string | null }) =>
+      agentRun.listRuns(input?.workspacePath),
+  )
+  ipcMain.handle(CH.agent.rollbackPreview, async (_e, input: { runId: string }) =>
+    agentRollback.previewRollback(input),
+  )
+  ipcMain.handle(CH.agent.rollbackRun, async (_e, input: { runId: string }) =>
+    agentRollback.rollbackRun(input),
+  )
+  ipcMain.handle(CH.chat.openWindow, async (e, input: import('@shared/ipc.types').ChatWindowInput) => {
+    try {
+      await createChatWindow(input, senderWindow(e))
+    } catch (err) {
+      return fail('E_INTERNAL', err instanceof Error ? err.message : String(err))
+    }
+    return ok(undefined)
+  })
 
   // search
   ipcMain.handle(CH.search.find, async (_e, input: import('@shared/ipc.types').SearchQuery) =>
@@ -253,9 +309,9 @@ export function registerIpc(): void {
     return ok(getPanelConfig(e.sender.id))
   })
   ipcMain.handle(CH.panel.openInMain, async (e, input: { path: string; line?: number; column?: number }) => {
-    if (!input || typeof input.path !== 'string') return fail('E_INTERNAL', '无效的文件位置')
+    if (!input || typeof input.path !== 'string') return fail('E_INTERNAL', m('mainProcess.invalidFileLocation'))
     const win = resolvePanelOwnerWindow(e.sender.id)
-    if (!win || win.isDestroyed()) return fail('E_NOT_FOUND', '找不到所属主窗口')
+    if (!win || win.isDestroyed()) return fail('E_NOT_FOUND', m('mainProcess.ownerWindowMissing'))
     win.webContents.send(EV.panelOpenInMain, {
       path: input.path,
       line: typeof input.line === 'number' ? input.line : undefined,
@@ -265,9 +321,9 @@ export function registerIpc(): void {
   })
   ipcMain.handle(CH.panel.merge, async (e) => {
     const config = getPanelConfig(e.sender.id)
-    if (!config) return fail('E_NOT_FOUND', '面板信息已丢失')
+    if (!config) return fail('E_NOT_FOUND', m('mainProcess.panelInfoLost'))
     const owner = resolvePanelOwnerWindow(e.sender.id)
-    if (!owner || owner.isDestroyed()) return fail('E_NOT_FOUND', '找不到所属主窗口')
+    if (!owner || owner.isDestroyed()) return fail('E_NOT_FOUND', m('mainProcess.ownerWindowMissing'))
     if (owner.isMinimized()) owner.restore()
     owner.show()
     owner.focus()

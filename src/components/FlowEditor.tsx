@@ -11,7 +11,6 @@ import type {
 import {
   defaultNodePosition,
   nextNodeId,
-  NODE_TYPE_LABELS,
   removeEdge,
   removeNode,
   serializeGraph,
@@ -19,6 +18,8 @@ import {
   validateGraph,
 } from '@/lib/flowchart-types'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
+import { nodeTypeLabel } from '@/i18n/keys'
 import { FlowCanvas } from './FlowCanvas'
 import { FlowNodePalette } from './FlowNodePalette'
 import { FlowPropertyPanel } from './FlowPropertyPanel'
@@ -46,6 +47,7 @@ export function FlowEditor({
   onDirtyChange,
   onGraphChange,
 }: FlowEditorProps) {
+  const { t } = useI18n()
   const [graph, setGraph] = useState<FlowGraph>(subWorkspace.graph)
   const [selection, setSelection] = useState<FlowSelection>(null)
   const [dirty, setDirty] = useState(!subWorkspace.hasWorkflowFile)
@@ -77,14 +79,14 @@ export function FlowEditor({
   const addNode = useCallback(
     (type: FlowNodeType, at?: { x: number; y: number }) => {
       if (type === 'start' && graph.nodes.some((n) => n.type === 'start')) {
-        setHint('只能有一个开始节点')
+        setHint(t('flow.onlyOneStart'))
         return
       }
       setGraph((g) => {
         const pos = at ?? defaultNodePosition(g)
         const node: FlowNode = {
           id: nextNodeId(g),
-          label: NODE_TYPE_LABELS[type],
+          label: nodeTypeLabel(t, type),
           type,
           x: Math.round(pos.x),
           y: Math.round(pos.y),
@@ -93,7 +95,7 @@ export function FlowEditor({
       })
       markDirty()
     },
-    [graph.nodes, markDirty],
+    [graph.nodes, markDirty, t],
   )
 
   const moveNode = useCallback((id: string, x: number, y: number) => {
@@ -111,7 +113,7 @@ export function FlowEditor({
         patch.type === 'start' &&
         graph.nodes.some((n) => n.id !== id && n.type === 'start')
       ) {
-        setHint('只能有一个开始节点')
+        setHint(t('flow.onlyOneStart'))
         return
       }
       setGraph((g) => ({
@@ -120,7 +122,7 @@ export function FlowEditor({
       }))
       markDirty()
     },
-    [graph.nodes, markDirty],
+    [graph.nodes, markDirty, t],
   )
 
   const deleteNode = useCallback(
@@ -136,14 +138,14 @@ export function FlowEditor({
     (from: string, to: string) => {
       const check = validateEdge(graph, from, to)
       if (!check.ok) {
-        setHint(check.reason ?? '无法创建连线')
+        setHint(check.reasonKey ? t(check.reasonKey) : t('flow.issues.cannotConnect'))
         return
       }
       setGraph((g) => ({ ...g, edges: [...g.edges, { from, to, label: '' }] }))
       setSelection({ kind: 'edge', from, to })
       markDirty()
     },
-    [graph, markDirty],
+    [graph, markDirty, t],
   )
 
   const updateEdgeLabel = useCallback(
@@ -169,7 +171,7 @@ export function FlowEditor({
   const handleSave = useCallback(async () => {
     const leazy = getLeazy()
     if (!leazy) {
-      setError('未检测到桌面桥，无法保存')
+      setError(t('flow.bridgeMissing'))
       return
     }
     setSaving(true)
@@ -185,13 +187,13 @@ export function FlowEditor({
       }
       setDirty(false)
       onSaved(graph)
-      setHint('已保存到 workflow.json')
+      setHint(t('flow.saved'))
     } catch (e) {
       setError(String(e))
     } finally {
       setSaving(false)
     }
-  }, [graph, subWorkspace.workflowFile, onSaved])
+  }, [graph, subWorkspace.workflowFile, onSaved, t])
 
   const handleBack = useCallback(() => {
     if (dirty) {
@@ -206,7 +208,7 @@ export function FlowEditor({
       const action = node.action
       if (!action || action.kind === 'none' || !action.target) {
         setSelection({ kind: 'node', id: node.id })
-        setHint('该节点未绑定动作，可在右侧属性面板设置')
+        setHint(t('flow.unboundAction'))
         return
       }
       const isAbsolute = /^[a-zA-Z]:[\\/]|^\//.test(action.target)
@@ -219,10 +221,10 @@ export function FlowEditor({
         const leazy = getLeazy()
         if (leazy) void leazy.app.showInFolder({ path: absPath })
       } else {
-        setHint(`脚本动作：${action.target}（请在终端中执行）`)
+        setHint(t('flow.scriptAction', { target: action.target }))
       }
     },
-    [subWorkspace.path, onOpenFilePath],
+    [subWorkspace.path, onOpenFilePath, t],
   )
 
   const selectedNode =
@@ -244,7 +246,7 @@ export function FlowEditor({
           className="btn btn-ghost h-7 gap-1 text-[11px]"
         >
           <Icon name="arrow-left" size={13} />
-          返回
+          {t('flow.back')}
         </button>
         <span className="truncate text-[12.5px] font-semibold text-fg">{subWorkspace.name}</span>
         <span
@@ -256,19 +258,19 @@ export function FlowEditor({
         >
           {subWorkspace.hasWorkflowFile ? 'workflow.json' : 'demo'}
         </span>
-        {dirty && <span className="shrink-0 text-[11px] text-warn">● 未保存</span>}
+        {dirty && <span className="shrink-0 text-[11px] text-warn">{t('flow.unsavedBadge')}</span>}
         <div className="flex-1" />
         <button
           type="button"
           onClick={onOpenJson}
           disabled={!subWorkspace.hasWorkflowFile}
           title={
-            subWorkspace.hasWorkflowFile ? '在主编辑器打开 JSON' : '请先保存后查看 JSON'
+            subWorkspace.hasWorkflowFile ? t('flow.openJson') : t('flow.saveBeforeJson')
           }
           className="btn h-7 gap-1 text-[11px]"
         >
           <Icon name="file-json" size={13} />
-          查看 JSON
+          {t('flow.viewJson')}
         </button>
         <button
           type="button"
@@ -277,7 +279,7 @@ export function FlowEditor({
           className="btn btn-primary h-7 gap-1 text-[11px]"
         >
           <Icon name="check" size={13} />
-          {saving ? '保存中…' : '保存'}
+          {saving ? t('flow.saving') : t('flow.save')}
         </button>
       </div>
 
@@ -323,9 +325,9 @@ export function FlowEditor({
       </div>
 
       <div className="flex h-7 shrink-0 items-center gap-3 border-t border-line-subtle px-3 font-mono text-[10px] tabular-nums text-fg-subtle">
-        <span>{graph.nodes.length} 节点</span>
-        <span>{graph.edges.length} 连线</span>
-        <span className={dirty ? 'text-warn' : ''}>{dirty ? '未保存' : '已保存'}</span>
+        <span>{t('flow.nodes', { count: graph.nodes.length })}</span>
+        <span>{t('flow.edges', { count: graph.edges.length })}</span>
+        <span className={dirty ? 'text-warn' : ''}>{dirty ? t('flow.unsavedBadge') : t('flow.savedState')}</span>
         <span
           className={
             issues.length === 0
@@ -335,33 +337,33 @@ export function FlowEditor({
                 : 'text-warn'
           }
         >
-          {issues.length === 0 ? '结构完整' : `${issues.length} 个提示`}
+          {issues.length === 0 ? t('flow.structureOk') : t('flow.issueCount', { count: issues.length })}
         </span>
         <div className="flex-1" />
         <span className="hidden truncate font-sans text-[10px] lg:inline">
-          拖动节点移动 · 双击节点执行动作 · 从节点右侧圆点拖出连线
+          {t('flow.canvasHint')}
         </span>
       </div>
 
       {confirmLeave && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-overlay backdrop-blur-[2px]">
           <div className="animate-modal w-80 rounded-xl border border-line bg-bg-panel p-5 shadow-float">
-            <p className="text-[13px] font-semibold text-fg">当前流程有未保存的改动</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-fg-muted">返回概览将丢弃这些改动。</p>
+            <p className="text-[13px] font-semibold text-fg">{t('flow.unsavedTitle')}</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-fg-muted">{t('flow.unsavedHint')}</p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmLeave(false)}
                 className="btn"
               >
-                继续编辑
+                {t('flow.keepEditing')}
               </button>
               <button
                 type="button"
                 onClick={onBack}
                 className="btn btn-primary"
               >
-                放弃改动
+                {t('flow.discard')}
               </button>
             </div>
           </div>

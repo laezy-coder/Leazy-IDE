@@ -1,11 +1,12 @@
 import { BrowserWindow, shell, webContents } from 'electron'
 import { join } from 'node:path'
 import { EV } from '@shared/channels'
-import type { PanelConfig, PanelType } from '@shared/ipc.types'
+import type { ChatWindowInput, PanelConfig, PanelType } from '@shared/ipc.types'
 import { stopWatchingFor } from './services/watcher.service'
 import { disposeTerminalsFor } from './services/terminal.service'
 import { forgetWindowViewer, getWindowWorkspacePath, normalizePathKey } from './services/workspace.service'
 import { getPanelBounds, recordPanelBounds } from './services/panel-bounds.service'
+import { m } from './i18n'
 
 const DEV_URL = 'http://localhost:3000'
 const isDev = process.env.LEAZY_DEV === '1'
@@ -14,6 +15,8 @@ const panelConfigs = new Map<number, PanelConfig>()
 const panelOwners = new Map<number, number>()
 /** 主窗口 -> 它的面板子窗口，主窗口关闭时整组关闭。 */
 const panelsByOwner = new Map<number, Set<number>>()
+/** 会话 id -> 已打开的独立对话窗口；重复打开时聚焦已有窗口。 */
+const chatWindows = new Map<string, BrowserWindow>()
 const mainWindows = new Set<BrowserWindow>()
 let lastMainWindow: BrowserWindow | null = null
 
@@ -110,12 +113,19 @@ const PANEL_SIZES: Record<PanelType, { width: number; height: number }> = {
   editor: { width: 900, height: 700 },
 }
 
-const PANEL_TITLES: Record<PanelType, string> = {
-  search: '搜索',
-  workflow: '工作流概览',
-  outline: '大纲',
-  timeline: '时间线',
-  editor: '编辑器',
+function panelTitle(type: PanelType): string {
+  switch (type) {
+    case 'search':
+      return m('mainProcess.panelSearch')
+    case 'workflow':
+      return m('mainProcess.panelWorkflow')
+    case 'outline':
+      return m('mainProcess.panelOutline')
+    case 'timeline':
+      return m('mainProcess.panelTimeline')
+    case 'editor':
+      return m('mainProcess.panelEditor')
+  }
 }
 
 async function loadDevWithRetry(win: BrowserWindow, url: string): Promise<void> {
@@ -229,7 +239,7 @@ export async function createPanelWindow(
 ): Promise<BrowserWindow> {
   const { type } = input
   const size = PANEL_SIZES[type]
-  const title = type === 'editor' && input.fileName ? input.fileName : PANEL_TITLES[type]
+  const title = type === 'editor' && input.fileName ? input.fileName : panelTitle(type)
   const savedBounds = await getPanelBounds(type)
   const owner = ownerWindow && !ownerWindow.isDestroyed() ? ownerWindow : null
 
@@ -318,6 +328,78 @@ export async function createPanelWindow(
     void loadDevWithRetry(win, `${DEV_URL}/panel`)
   } else {
     void win.loadFile(join(__dirname, '../../out/panel.html'))
+  }
+
+  return win
+}
+
+/**
+ * 把一个 AI 会话拉出为独立窗口。同一个会话只保留一个窗口，
+ * 再次打开时聚焦已有窗口；工作区信息通过查询参数带过去，保证页面归属。
+ */
+export async function createChatWindow(
+  input: ChatWindowInput,
+  ownerWindow?: BrowserWindow | null,
+): Promise<BrowserWindow> {
+  const existing = chatWindows.get(input.threadId)
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore()
+    existing.show()
+    existing.focus()
+    return existing
+  }
+
+  const owner = ownerWindow && !ownerWindow.isDestroyed() ? ownerWindow : null
+  const title = input.title ? `Laezy AI — ${input.title}` : 'Laezy AI'
+  const win = new BrowserWindow({
+    width: 540,
+    height: 780,
+    minWidth: 360,
+    minHeight: 420,
+    frame: false,
+    backgroundColor: '#1f1f1f',
+    show: false,
+    title,
+    ...(owner ? { parent: owner } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      plugins: true,
+    },
+  })
+
+  chatWindows.set(input.threadId, win)
+
+  win.once('ready-to-show', () => win.show())
+
+  win.on('maximize', () => {
+    if (!win.isDestroyed()) win.webContents.send(EV.windowMaximize)
+  })
+  win.on('unmaximize', () => {
+    if (!win.isDestroyed()) win.webContents.send(EV.windowUnmaximize)
+  })
+
+  win.on('closed', () => {
+    if (chatWindows.get(input.threadId) === win) chatWindows.delete(input.threadId)
+  })
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  const query: Record<string, string> = { chat: input.threadId }
+  if (input.workspacePath) query.workspace = input.workspacePath
+  if (input.workspaceName) query.workspaceName = input.workspaceName
+  if (input.title) query.title = input.title
+
+  if (isDev) {
+    void loadDevWithRetry(win, `${DEV_URL}/chat?${new URLSearchParams(query).toString()}`)
+  } else {
+    void win.loadFile(join(__dirname, '../../out/chat.html'), { query })
   }
 
   return win

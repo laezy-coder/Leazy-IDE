@@ -10,6 +10,16 @@ export const CH = {
     pickEverything: 'app:pickEverything',
     installEverythingCli: 'app:installEverythingCli',
     startEverything: 'app:startEverything',
+    /** 渲染层完成首帧并进入可交互状态（性能基线用）。 */
+    rendererReady: 'app:rendererReady',
+  },
+  logs: {
+    /** 渲染层错误与未处理 rejection 汇总到主进程。 */
+    report: 'logs:report',
+  },
+  diagnostics: {
+    /** 导出本地诊断 zip，返回保存路径。 */
+    export: 'diagnostics:export',
   },
   workspace: {
     pick: 'workspace:pick',
@@ -56,6 +66,18 @@ export const CH = {
   ai: {
     chat: 'ai:chat',
     cancel: 'ai:cancel',
+    approve: 'ai:approve',
+  },
+  agent: {
+    rulesList: 'agent:rules:list',
+    rulesAdd: 'agent:rules:add',
+    rulesRemove: 'agent:rules:remove',
+    runsList: 'agent:runs:list',
+    rollbackPreview: 'agent:rollback:preview',
+    rollbackRun: 'agent:rollback:run',
+  },
+  chat: {
+    openWindow: 'chat:openWindow',
   },
   bookmarks: {
     list: 'bookmarks:list',
@@ -127,4 +149,5 @@ export const EV = {
   aiDelta: 'ai:delta',
   aiDone: 'ai:done',
   aiError: 'ai:error',
+  aiAgentStep: 'ai:agent-step',
 } as const

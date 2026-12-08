@@ -1,5 +1,12 @@
 // 渲染层可见的 API 契约（由 preload 实现并暴露到 window.leazy）。
 import type {
+  AgentApprovalRuleInput,
+  AgentAutoApproveRule,
+  AgentRollbackPreview,
+  AgentRollbackResult,
+  AgentRunRecord,
+  AiAgentApprovalInput,
+  AiAgentStepEvent,
   AiChatDeltaEvent,
   AiChatDoneEvent,
   AiChatErrorEvent,
@@ -12,6 +19,7 @@ import type {
   BookmarkItem,
   BookmarkRemoveInput,
   BookmarkRootInput,
+  ChatWindowInput,
   DirEntry,
   DocSnapshot,
   FileHistoryItem,
@@ -23,6 +31,8 @@ import type {
   PanelConfig,
   PanelType,
   ReadTextResult,
+  RendererLogInput,
+  RendererReadyInput,
   ReplaceQuery,
   ReplaceResult,
   RestoreResult,
@@ -50,6 +60,16 @@ export interface LeazyApi {
     installEverythingCli(): Promise<IpcResult<string>>
     /** 启动用户选择的 Everything（最小化），以便通过 IPC 查询索引。 */
     startEverything(input: { path?: string }): Promise<IpcResult<void>>
+    /** 渲染层完成首帧、进入可交互状态（用于启动耗时基线）。 */
+    rendererReady(input: RendererReadyInput): void
+  }
+  logs: {
+    /** 把渲染层错误/未处理 rejection 汇总到主进程本地日志（自动脱敏）。 */
+    report(input: RendererLogInput): void
+  }
+  diagnostics: {
+    /** 弹出保存对话框并导出本地诊断 zip；取消返回 null。 */
+    export(): Promise<IpcResult<string | null>>
   }
   workspace: {
     /** 弹出目录选择框，只返回路径，不打开工作区。 */
@@ -106,6 +126,24 @@ export interface LeazyApi {
     /** 发起一次对话；返回后由 ai:delta / ai:done / ai:error 事件流式推送。 */
     chat(input: AiChatInput): Promise<IpcResult<{ requestId: string }>>
     cancel(requestId: string): Promise<IpcResult<void>>
+    /** Agent 模式：确认或拒绝一次需要审批的工具调用。 */
+    approve(input: AiAgentApprovalInput): Promise<IpcResult<void>>
+  }
+  chat: {
+    /** 把指定会话拉出为独立窗口；同一会话已打开时聚焦已有窗口。 */
+    openWindow(input: ChatWindowInput): Promise<IpcResult<void>>
+  }
+  agent: {
+    /** Agent 自动批准规则（持久化 + 本次会话）。 */
+    rulesList(): Promise<IpcResult<AgentAutoApproveRule[]>>
+    rulesAdd(input: AgentApprovalRuleInput): Promise<IpcResult<AgentAutoApproveRule>>
+    rulesRemove(id: string): Promise<IpcResult<void>>
+    /** 最近的 Agent 运行记录；可按工作区过滤。 */
+    runsList(input?: { workspacePath?: string | null }): Promise<IpcResult<AgentRunRecord[]>>
+    /** 回滚前预览将被恢复/删除的文件。 */
+    rollbackPreview(input: { runId: string }): Promise<IpcResult<AgentRollbackPreview>>
+    /** 回滚指定 Agent 运行对工作区文件所做的改动。 */
+    rollbackRun(input: { runId: string }): Promise<IpcResult<AgentRollbackResult>>
   }
   search: {
     find(input: SearchQuery): Promise<IpcResult<SearchProgress>>
@@ -174,6 +212,7 @@ export interface LeazyApi {
     onAiDelta(cb: (payload: AiChatDeltaEvent) => void): () => void
     onAiDone(cb: (payload: AiChatDoneEvent) => void): () => void
     onAiError(cb: (payload: AiChatErrorEvent) => void): () => void
+    onAiAgentStep(cb: (payload: AiAgentStepEvent) => void): () => void
   }
 }
 

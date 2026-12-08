@@ -19,6 +19,13 @@ const api: LeazyApi = {
     pickEverything: () => ipcRenderer.invoke(CH.app.pickEverything),
     installEverythingCli: () => ipcRenderer.invoke(CH.app.installEverythingCli),
     startEverything: (input) => ipcRenderer.invoke(CH.app.startEverything, input),
+    rendererReady: (input) => ipcRenderer.send(CH.app.rendererReady, input),
+  },
+  logs: {
+    report: (input) => ipcRenderer.send(CH.logs.report, input),
+  },
+  diagnostics: {
+    export: () => ipcRenderer.invoke(CH.diagnostics.export) as Promise<import('@shared/ipc.types').IpcResult<string | null>>,
   },
   workspace: {
     pick: () => ipcRenderer.invoke(CH.workspace.pick),
@@ -113,6 +120,18 @@ const api: LeazyApi = {
   ai: {
     chat: (input) => ipcRenderer.invoke(CH.ai.chat, input),
     cancel: (requestId) => ipcRenderer.invoke(CH.ai.cancel, { requestId }),
+    approve: (input) => ipcRenderer.invoke(CH.ai.approve, input),
+  },
+  agent: {
+    rulesList: () => ipcRenderer.invoke(CH.agent.rulesList),
+    rulesAdd: (input) => ipcRenderer.invoke(CH.agent.rulesAdd, input),
+    rulesRemove: (id) => ipcRenderer.invoke(CH.agent.rulesRemove, { id }),
+    runsList: (input) => ipcRenderer.invoke(CH.agent.runsList, input),
+    rollbackPreview: (input) => ipcRenderer.invoke(CH.agent.rollbackPreview, input),
+    rollbackRun: (input) => ipcRenderer.invoke(CH.agent.rollbackRun, input),
+  },
+  chat: {
+    openWindow: (input) => ipcRenderer.invoke(CH.chat.openWindow, input),
   },
   events: {
     onWatcherChange: (cb) => subscribe<WatcherBatch>(EV.watcherChange, cb),
@@ -129,6 +148,7 @@ const api: LeazyApi = {
     onAiDelta: (cb) => subscribe<import('@shared/ipc.types').AiChatDeltaEvent>(EV.aiDelta, cb),
     onAiDone: (cb) => subscribe<import('@shared/ipc.types').AiChatDoneEvent>(EV.aiDone, cb),
     onAiError: (cb) => subscribe<import('@shared/ipc.types').AiChatErrorEvent>(EV.aiError, cb),
+    onAiAgentStep: (cb) => subscribe<import('@shared/ipc.types').AiAgentStepEvent>(EV.aiAgentStep, cb),
   },
 }
 

@@ -6,6 +6,7 @@ import { defineEditorThemes } from '@/lib/monaco-config'
 import { getLeazy } from '@/lib/leazy'
 import { getThemePreset, type ThemePresetId } from '@/lib/theme-presets'
 import { getLanguage, type DiffTabMeta } from '@/hooks/useEditorTabs'
+import { useI18n } from '@/i18n'
 import { Icon } from './Icon'
 import { EditorSkeleton } from './Skeleton'
 
@@ -22,6 +23,7 @@ interface DiffContent {
 }
 
 export function DiffView({ meta, themePreset = 'warm-dark' }: DiffViewProps) {
+  const { t } = useI18n()
   const [content, setContent] = useState<DiffContent | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [swapped, setSwapped] = useState(false)
@@ -32,7 +34,7 @@ export function DiffView({ meta, themePreset = 'warm-dark' }: DiffViewProps) {
   useEffect(() => {
     const leazy = getLeazy()
     if (!leazy) {
-      setError('文件桥未就绪')
+      setError(t('diff.bridgeMissing'))
       return
     }
     const token = ++requestRef.current
@@ -44,11 +46,11 @@ export function DiffView({ meta, themePreset = 'warm-dark' }: DiffViewProps) {
     ]).then(([left, right]) => {
       if (token !== requestRef.current) return
       if (!left.ok) {
-        setError(`无法读取 ${meta.leftName}：${left.error.message}`)
+        setError(t('diff.readFailed', { name: meta.leftName, error: left.error.message }))
         return
       }
       if (!right.ok) {
-        setError(`无法读取 ${meta.rightName}：${right.error.message}`)
+        setError(t('diff.readFailed', { name: meta.rightName, error: right.error.message }))
         return
       }
       setContent({
@@ -58,7 +60,7 @@ export function DiffView({ meta, themePreset = 'warm-dark' }: DiffViewProps) {
         rightTruncated: right.data.truncated,
       })
     })
-  }, [meta.leftPath, meta.rightPath, meta.leftName, meta.rightName, reloadTick])
+  }, [meta.leftPath, meta.rightPath, meta.leftName, meta.rightName, reloadTick, t])
 
   const handleBeforeMount: BeforeMount = useCallback((monaco) => {
     defineEditorThemes(monaco)
@@ -87,7 +89,7 @@ export function DiffView({ meta, themePreset = 'warm-dark' }: DiffViewProps) {
         <button
           type="button"
           onClick={() => setSwapped((value) => !value)}
-          title="交换左右"
+          title={t('diff.swap')}
           className="icon-btn h-6 w-6"
         >
           <Icon name="refresh" size={12} />
@@ -95,16 +97,16 @@ export function DiffView({ meta, themePreset = 'warm-dark' }: DiffViewProps) {
         <button
           type="button"
           onClick={() => setSideBySide((value) => !value)}
-          title={sideBySide ? '切换为内联视图' : '切换为并排视图'}
+          title={sideBySide ? t('diff.switchToInline') : t('diff.switchToSideBySide')}
           className="btn btn-ghost h-6 px-1.5 text-[11px]"
         >
-          {sideBySide ? '内联' : '并排'}
+          {sideBySide ? t('diff.inline') : t('diff.sideBySide')}
         </button>
       </div>
 
       {truncated && (
         <p className="shrink-0 border-b border-line-subtle bg-bg-panel px-3 py-1 text-[11px] text-fg-muted">
-          文件过大，仅比较已加载的部分内容。
+          {t('diff.truncated')}
         </p>
       )}
 
@@ -118,7 +120,7 @@ export function DiffView({ meta, themePreset = 'warm-dark' }: DiffViewProps) {
               className="btn btn-ghost h-7 gap-1 px-2 text-[12px]"
             >
               <Icon name="refresh" size={13} />
-              重新加载
+              {t('diff.reload')}
             </button>
           </div>
         ) : !content ? (

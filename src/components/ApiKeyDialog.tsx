@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiKeyStatus, ApiProvider } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
+import { useI18n, type MessageKey } from '@/i18n'
+import type { Translate } from '@/i18n/types'
 import { Icon } from './Icon'
 
 interface ApiKeyDialogProps {
@@ -11,23 +13,29 @@ interface ApiKeyDialogProps {
   onClose: () => void
 }
 
-const PROVIDERS: { id: ApiProvider; label: string; hint: string }[] = [
-  { id: 'anthropic', label: 'Anthropic', hint: 'Claude 模型，Key 以 sk-ant- 开头' },
-  { id: 'openai', label: 'OpenAI', hint: 'OpenAI 官方 API，Key 以 sk- 开头' },
-  { id: 'custom', label: '自定义', hint: 'OpenAI 兼容接口，请填写完整服务地址' },
+const PROVIDERS: { id: ApiProvider; label?: string; labelKey?: MessageKey; hintKey: MessageKey }[] = [
+  { id: 'anthropic', label: 'Anthropic', hintKey: 'apiKey.providerAnthropicHint' },
+  { id: 'openai', label: 'OpenAI', hintKey: 'apiKey.providerOpenAIHint' },
+  { id: 'custom', labelKey: 'apiKey.providerCustom', hintKey: 'apiKey.providerCustomHint' },
 ]
 
-const MODEL_HINTS: Record<ApiProvider, string> = {
-  anthropic: '留空使用 claude-opus-5-5',
-  openai: '留空使用 gpt-4o-mini',
-  custom: '填写服务商提供的模型名，留空使用 gpt-4o-mini',
+const MODEL_HINT_KEYS: Record<ApiProvider, MessageKey> = {
+  anthropic: 'apiKey.modelAnthropicHint',
+  openai: 'apiKey.modelOpenAIHint',
+  custom: 'apiKey.modelCustomHint',
 }
 
-function providerLabel(provider: ApiProvider | null): string {
-  return PROVIDERS.find((item) => item.id === provider)?.label ?? '未选择'
+function providerName(item: (typeof PROVIDERS)[number], t: Translate): string {
+  return item.label ?? (item.labelKey ? t(item.labelKey) : item.id)
+}
+
+function providerLabel(provider: ApiProvider | null, t: Translate): string {
+  const item = PROVIDERS.find((entry) => entry.id === provider)
+  return item ? providerName(item, t) : t('apiKey.notSelected')
 }
 
 export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
+  const { t } = useI18n()
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const keyInputRef = useRef<HTMLInputElement | null>(null)
   const [collapsed, setCollapsed] = useState(false)
@@ -55,7 +63,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
     const leazy = getLeazy()
     if (!leazy) {
       setLoading(false)
-      setError('桌面桥接不可用')
+      setError(t('apiKey.bridgeUnavailable'))
       return
     }
     void leazy.secrets.status().then((res) => {
@@ -94,7 +102,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
     if (!leazy) return
     const trimmed = apiKey.trim()
     if (!trimmed) {
-      setError('请输入 API Key')
+      setError(t('apiKey.missingKey'))
       return
     }
     setSaving(true)
@@ -114,16 +122,16 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
       setStatus(res.data)
       setApiKey('')
       setShowKey(false)
-      setSuccess('API Key 已使用系统安全存储加密保存')
+      setSuccess(t('apiKey.saved'))
     } finally {
       setSaving(false)
     }
-  }, [apiKey, baseUrl, model, provider])
+  }, [apiKey, baseUrl, model, provider, t])
 
   const handleClear = useCallback(async () => {
     const leazy = getLeazy()
     if (!leazy) return
-    if (!window.confirm('确定要清除已保存的 API Key 吗？')) return
+    if (!window.confirm(t('apiKey.confirmClear'))) return
     setSaving(true)
     setError(null)
     setSuccess(null)
@@ -136,11 +144,11 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
       setStatus(res.data)
       setBaseUrl('')
       setModel('')
-      setSuccess('API Key 已清除')
+      setSuccess(t('apiKey.cleared'))
     } finally {
       setSaving(false)
     }
-  }, [])
+  }, [t])
 
   if (!open) return null
 
@@ -150,12 +158,14 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
         type="button"
         onClick={() => setCollapsed(false)}
         className="animate-pop fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full border border-line bg-bg-panel py-2 pl-3 pr-4 text-xs text-fg shadow-panel hover:border-accent"
-        title="展开 API Key 设置"
+        title={t('apiKey.expandTitle')}
       >
         <Icon name="key" size={14} className="text-accent" />
         <span>API Key</span>
         <span className={`h-1.5 w-1.5 rounded-full ${status?.configured ? 'bg-accent' : 'bg-fg-subtle'}`} />
-        <span className="text-fg-muted">{status?.configured ? '已配置' : '未配置'}</span>
+        <span className="text-fg-muted">
+          {status?.configured ? t('apiKey.configured') : t('apiKey.notConfigured')}
+        </span>
         <Icon name="chevron-up" size={12} className="text-fg-subtle" />
       </button>
     )
@@ -175,22 +185,22 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="模型 API Key"
+        aria-label={t('apiKey.aria')}
         className="animate-pop flex w-[min(520px,92vw)] flex-col overflow-hidden rounded-xl border border-line bg-bg-panel shadow-2xl"
       >
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line-subtle px-4">
           <Icon name="key" size={15} className="text-accent" />
-          <span className="text-sm font-medium text-fg">模型 API Key</span>
+          <span className="text-sm font-medium text-fg">{t('apiKey.title')}</span>
           <div className="ml-auto flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => setCollapsed(true)}
               className="icon-btn"
-              title="收起"
+              title={t('apiKey.collapse')}
             >
               <Icon name="chevron-down" size={14} />
             </button>
-            <button type="button" onClick={onClose} className="icon-btn" title="关闭 (Esc)">
+            <button type="button" onClick={onClose} className="icon-btn" title={t('apiKey.close')}>
               <Icon name="x" size={14} />
             </button>
           </div>
@@ -200,31 +210,31 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
           <div className="flex items-center gap-2 rounded-lg border border-line-subtle bg-bg-base px-3 py-2 text-[11px]">
             <span className={`h-1.5 w-1.5 rounded-full ${status?.configured ? 'bg-accent' : 'bg-fg-subtle'}`} />
             {loading ? (
-              <span className="text-fg-muted">正在读取状态…</span>
+              <span className="text-fg-muted">{t('apiKey.reading')}</span>
             ) : status?.configured ? (
               <span className="text-fg">
-                已配置 {providerLabel(status.provider)}
+                {t('apiKey.configuredWith', { provider: providerLabel(status.provider, t) })}
                 {status.model && <span className="text-fg-muted"> · {status.model}</span>}
                 {status.updatedAt && (
                   <span className="text-fg-subtle"> · {new Date(status.updatedAt).toLocaleString()}</span>
                 )}
               </span>
             ) : (
-              <span className="text-fg-muted">尚未配置，保存后会在主进程加密存储</span>
+              <span className="text-fg-muted">{t('apiKey.notConfiguredHint')}</span>
             )}
           </div>
 
           {!encryptionAvailable && (
             <p className="rounded-md border border-line px-3 py-2 text-[11px] text-danger">
-              当前系统不支持安全存储，无法加密保存 API Key。
+              {t('apiKey.noEncryption')}
             </p>
           )}
 
           <div>
-            <span className="mb-1.5 block text-[11px] text-fg-muted">服务类型</span>
+            <span className="mb-1.5 block text-[11px] text-fg-muted">{t('apiKey.providerType')}</span>
             <div
               role="radiogroup"
-              aria-label="服务类型"
+              aria-label={t('apiKey.providerType')}
               className="flex items-center gap-0.5 rounded-md border border-line bg-bg-elevated p-0.5"
             >
               {PROVIDERS.map((item) => {
@@ -244,17 +254,17 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
                       active ? 'bg-accent-soft font-medium text-fg' : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
                     }`}
                   >
-                    {item.label}
+                    {providerName(item, t)}
                   </button>
                 )
               })}
             </div>
-            <p className="mt-1.5 text-[10.5px] text-fg-subtle">{activeProvider.hint}</p>
+            <p className="mt-1.5 text-[10.5px] text-fg-subtle">{t(activeProvider.hintKey)}</p>
           </div>
 
           {provider === 'custom' && (
             <label className="block">
-              <span className="mb-1.5 block text-[11px] text-fg-muted">服务地址</span>
+              <span className="mb-1.5 block text-[11px] text-fg-muted">{t('apiKey.baseUrl')}</span>
               <input
                 type="url"
                 className="field"
@@ -269,15 +279,15 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
 
           <label className="block">
             <span className="mb-1.5 flex items-center justify-between text-[11px] text-fg-muted">
-              <span>模型</span>
-              <span className="text-[10px] text-fg-subtle">可选</span>
+              <span>{t('apiKey.model')}</span>
+              <span className="text-[10px] text-fg-subtle">{t('apiKey.optional')}</span>
             </span>
             <input
               type="text"
               className="field font-mono"
               value={model}
               onChange={(event) => setModel(event.target.value)}
-              placeholder={MODEL_HINTS[provider]}
+              placeholder={t(MODEL_HINT_KEYS[provider])}
               spellCheck={false}
               autoComplete="off"
             />
@@ -291,7 +301,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
                 onClick={() => setShowKey((prev) => !prev)}
                 className="text-[10.5px] text-fg-subtle hover:text-fg"
               >
-                {showKey ? '隐藏' : '显示'}
+                {showKey ? t('apiKey.hide') : t('apiKey.show')}
               </button>
             </span>
             <input
@@ -300,7 +310,9 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
               className="field font-mono"
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
-              placeholder={status?.configured ? '已保存（不显示明文），输入新 Key 可替换' : '粘贴 API Key'}
+              placeholder={
+                status?.configured ? t('apiKey.keyPlaceholderConfigured') : t('apiKey.keyPlaceholder')
+              }
               spellCheck={false}
               autoComplete="off"
             />
@@ -318,12 +330,12 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
               disabled={saving}
               className="btn btn-ghost text-danger disabled:opacity-50"
             >
-              清除
+              {t('apiKey.clear')}
             </button>
           )}
-          <span className="ml-auto text-[10.5px] text-fg-subtle">仅保存在本机，不会写入项目目录</span>
+          <span className="ml-auto text-[10.5px] text-fg-subtle">{t('apiKey.localOnly')}</span>
           <button type="button" onClick={onClose} className="btn btn-ghost">
-            取消
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -331,7 +343,7 @@ export function ApiKeyDialog({ open, onClose }: ApiKeyDialogProps) {
             disabled={saving || loading || !encryptionAvailable}
             className="btn btn-primary disabled:opacity-50"
           >
-            {saving ? '保存中…' : '保存'}
+            {saving ? t('common.saving') : t('common.save')}
           </button>
         </div>
       </div>

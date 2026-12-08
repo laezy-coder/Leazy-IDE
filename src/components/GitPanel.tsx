@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { GitBranches, GitCommit, GitStatus } from '@shared/ipc.types'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 import { EmptyState } from './EmptyState'
 import { Icon } from './Icon'
 
@@ -27,6 +28,7 @@ function statusColor(char: string): string {
 }
 
 export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
+  const { t } = useI18n()
   const [status, setStatus] = useState<GitStatus | null>(null)
   const [branches, setBranches] = useState<GitBranches | null>(null)
   const [commits, setCommits] = useState<GitCommit[]>([])
@@ -161,7 +163,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
         <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-bg-elevated text-fg-subtle">
           <Icon name="git" size={16} />
         </span>
-        <p className="text-xs text-fg-muted">请先打开工作区</p>
+        <p className="text-xs text-fg-muted">{t('git.noWorkspace')}</p>
       </div>
     )
   }
@@ -179,7 +181,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
             value={branches.current}
             onChange={(e) => handleCheckout(e.target.value)}
             className="field h-6 min-w-0 flex-1 border-transparent bg-transparent px-1 text-[11px] font-medium"
-            title="切换分支"
+            title={t('git.switchBranch')}
           >
             {branches.all.map((b) => (
               <option key={b} value={b}>
@@ -189,7 +191,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
           </select>
         ) : (
           <span className="min-w-0 flex-1 truncate text-[11px] text-fg-muted">
-            {status?.branch || '未检测到分支'}
+            {status?.branch || t('git.noBranch')}
           </span>
         )}
         {status && (status.ahead > 0 || status.behind > 0) && (
@@ -201,8 +203,8 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
         <button
           type="button"
           onClick={() => void refresh()}
-          title="刷新"
-          aria-label="刷新 Git 状态"
+          title={t('git.refresh')}
+          aria-label={t('git.refreshStatus')}
           className="icon-btn h-6 w-6"
         >
           <Icon name="refresh" size={13} />
@@ -219,7 +221,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
               : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
           }`}
         >
-          更改{changedCount > 0 ? ` (${changedCount})` : ''}
+          {changedCount > 0 ? t('git.changesCount', { count: changedCount }) : t('git.changes')}
         </button>
         <button
           type="button"
@@ -230,7 +232,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
               : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
           }`}
         >
-          历史
+          {t('git.history')}
         </button>
       </div>
 
@@ -242,19 +244,19 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
         <>
           <div className="min-h-0 flex-1 overflow-auto">
             {!status ? (
-              <p className="px-3 py-3 text-[11px] text-fg-muted">读取 Git 状态…</p>
+              <p className="px-3 py-3 text-[11px] text-fg-muted">{t('git.loadingStatus')}</p>
             ) : !status.isRepo ? (
               <div className="m-3 rounded-lg border border-line-subtle bg-bg-panel p-3 text-[11px] text-fg-muted">
-                <p className="font-medium text-fg">当前工作区不是 Git 仓库</p>
-                <p className="mt-1 leading-relaxed">在终端执行 git init 后可在此管理版本</p>
+                <p className="font-medium text-fg">{t('git.notRepoTitle')}</p>
+                <p className="mt-1 leading-relaxed">{t('git.notRepoHint')}</p>
               </div>
             ) : changedCount === 0 ? (
-              <EmptyState className="h-full" illustration="git" message="工作区没有更改" />
+              <EmptyState className="h-full" illustration="git" message={t('git.noChanges')} />
             ) : (
               <div className="py-1.5">
                 {staged.length > 0 && (
                   <div className="mb-1">
-                    <div className="eyebrow px-3 pb-1 pt-1.5">已暂存</div>
+                    <div className="eyebrow px-3 pb-1 pt-1.5">{t('git.staged')}</div>
                     {staged.map((f) => (
                       <div key={`staged-${f.path}`}>
                         <div className="group flex h-7 items-center gap-1.5 px-2.5 text-[12px] transition-colors hover:bg-bg-hover">
@@ -271,8 +273,8 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
                           </button>
                           <button
                             type="button"
-                            title="取消暂存"
-                            aria-label="取消暂存"
+                            title={t('git.unstage')}
+                            aria-label={t('git.unstage')}
                             className="icon-btn h-5 w-5 opacity-0 hover:text-danger group-hover:opacity-100"
                             onClick={() => handleUnstage(f.path)}
                           >
@@ -285,7 +287,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
                 )}
                 {unstaged.length > 0 && (
                   <div>
-                    <div className="eyebrow px-3 pb-1 pt-1.5">未暂存</div>
+                    <div className="eyebrow px-3 pb-1 pt-1.5">{t('git.unstaged')}</div>
                     {unstaged.map((f) => (
                       <div key={`unstaged-${f.path}`}>
                         <div className="group flex h-7 items-center gap-1.5 px-2.5 text-[12px] transition-colors hover:bg-bg-hover">
@@ -306,8 +308,8 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
                           </button>
                           <button
                             type="button"
-                            title="打开文件"
-                            aria-label="打开文件"
+                            title={t('git.openFile')}
+                            aria-label={t('git.openFile')}
                             className="icon-btn h-5 w-5 opacity-0 hover:text-accent group-hover:opacity-100"
                             onClick={() => onOpenFile?.(joinPath(workspacePath, f.path))}
                           >
@@ -315,8 +317,8 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
                           </button>
                           <button
                             type="button"
-                            title="暂存"
-                            aria-label="暂存更改"
+                            title={t('git.stage')}
+                            aria-label={t('git.stageChanges')}
                             className="icon-btn h-5 w-5 opacity-0 hover:text-ok group-hover:opacity-100"
                             onClick={() => handleStage(f.path)}
                           >
@@ -334,15 +336,15 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
               <div className="mt-1 border-t border-line-subtle bg-bg-base">
                 <div className="flex items-center gap-1 px-3 py-1.5 text-[10px] text-fg-subtle">
                   <span className="truncate">
-                    {diff.path} {diff.staged ? '（已暂存）' : ''}
+                    {diff.path} {diff.staged ? t('git.stagedSuffix') : ''}
                   </span>
                   <div className="flex-1" />
-                  <button type="button" aria-label="关闭差异" className="icon-btn hit-32 h-5 w-5" onClick={() => setDiff(null)}>
+                  <button type="button" aria-label={t('git.closeDiff')} className="icon-btn hit-32 h-5 w-5" onClick={() => setDiff(null)}>
                     <Icon name="x" size={10} />
                   </button>
                 </div>
                 <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all px-3 pb-2.5 font-mono text-[10.5px] leading-relaxed text-fg-muted">
-                  {diff.text || '该文件没有可显示的差异（可能是未跟踪文件）'}
+                  {diff.text || t('git.noDiff')}
                 </pre>
               </div>
             )}
@@ -352,7 +354,7 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
             <textarea
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="提交信息（Ctrl+Enter 提交）"
+              placeholder={t('git.commitPlaceholder')}
               rows={2}
               onKeyDown={(e) => {
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -369,14 +371,14 @@ export function GitPanel({ workspacePath, onOpenFile }: GitPanelProps) {
               className="btn btn-primary mt-2 w-full gap-1.5"
             >
               <Icon name="check" size={12} />
-              {busy ? '提交中…' : `提交（${staged.length}）`}
+              {busy ? t('git.committing') : t('git.commitCount', { count: staged.length })}
             </button>
           </div>
         </>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
           {commits.length === 0 ? (
-            <p className="px-3 py-3 text-[11px] text-fg-muted">暂无提交历史</p>
+            <p className="px-3 py-3 text-[11px] text-fg-muted">{t('git.noCommits')}</p>
           ) : (
             <ul className="py-1">
               {commits.map((c) => (

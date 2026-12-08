@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 import { Icon } from './Icon'
 
 interface OfficePreviewProps {
@@ -16,6 +17,7 @@ function formatSize(bytes: number): string {
 }
 
 export function OfficePreview({ path, name }: OfficePreviewProps) {
+  const { t } = useI18n()
   const [size, setSize] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [opening, setOpening] = useState(false)
@@ -63,12 +65,12 @@ export function OfficePreview({ path, name }: OfficePreviewProps) {
               {name}
             </p>
             <p className="mt-1 font-mono text-[10px] text-fg-subtle">
-              {ext.toUpperCase()} 文档
+              {t('preview.officeDoc', { ext: ext.toUpperCase() })}
               {size !== null ? ` · ${formatSize(size)}` : ''}
             </p>
           </div>
           <p className="text-center text-[11px] leading-relaxed text-fg-muted">
-            Office 文档暂不支持内嵌预览，请用系统默认程序打开
+            {t('preview.officeHint')}
           </p>
           <div className="flex gap-2">
             <button
@@ -78,7 +80,7 @@ export function OfficePreview({ path, name }: OfficePreviewProps) {
               className="btn btn-primary gap-1.5"
             >
               <Icon name="popout" size={12} />
-              {opening ? '正在打开…' : '用系统程序打开'}
+              {opening ? t('preview.opening') : t('preview.openExternal')}
             </button>
             <button
               type="button"
@@ -89,7 +91,7 @@ export function OfficePreview({ path, name }: OfficePreviewProps) {
               className="btn gap-1.5"
             >
               <Icon name="folder" size={12} />
-              在文件夹中显示
+              {t('preview.showInFolder')}
             </button>
           </div>
           {error && <p className="text-[11px] text-danger">{error}</p>}

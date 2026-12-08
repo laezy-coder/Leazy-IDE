@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process'
 import { app } from 'electron'
+import { m } from './i18n'
 
 const REG_KEY_FILE = 'HKCR\\*\\shell\\LeazyIDE'
 const REG_KEY_DIR = 'HKCR\\Directory\\shell\\LeazyIDE'
@@ -19,7 +20,7 @@ export function registerShellMenu(): void {
   if (process.platform !== 'win32') return
   if (isShellMenuRegistered()) return
   const exe = getExePath().replace(/"/g, '\\"')
-  const label = '用 Leazy IDE 打开'
+  const label = m('mainProcess.openWithLeazy')
 
   regAdd(REG_KEY_FILE, `"${exe}" --open "%1"`, label)
   regAdd(REG_KEY_DIR, `"${exe}" --open "%1"`, label)

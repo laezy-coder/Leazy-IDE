@@ -1,3 +1,5 @@
+import { getActiveLocale, translate } from '@/i18n/translate'
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -24,7 +26,22 @@ function inlineFormat(text: string): string {
   return html
 }
 
-export function renderMarkdown(src: string): string {
+export interface RenderMarkdownOptions {
+  /** 为围栏代码块渲染「应用到编辑器」动作。 */
+  codeActions?: boolean
+  /** 为围栏代码块渲染「创建文件」动作。 */
+  createFileActions?: boolean
+  /** 动作按钮文案由调用方传入，避免在渲染层硬编码界面语言。 */
+  applyCodeLabel?: string
+  createFileLabel?: string
+  createFileTitle?: string
+}
+
+export function renderMarkdown(src: string, options: RenderMarkdownOptions = {}): string {
+  const locale = getActiveLocale()
+  const applyCodeLabel = options.applyCodeLabel ?? translate(locale, 'aiApply.applyAction')
+  const createFileLabel = options.createFileLabel ?? translate(locale, 'aiCreate.create')
+  const createFileTitle = options.createFileTitle ?? translate(locale, 'aiCreate.createTitle')
   const lines = src.split('\n')
   const out: string[] = []
   let i = 0
@@ -41,7 +58,25 @@ export function renderMarkdown(src: string): string {
         i++
       }
       i++
-      out.push(`<pre><code class="lang-${escapeHtml(lang)}">${escapeHtml(codeLines.join('\n'))}</code></pre>`)
+      const code = `<pre><code class="lang-${escapeHtml(lang)}">${escapeHtml(codeLines.join('\n'))}</code></pre>`
+      const actions: string[] = []
+      if (options.createFileActions) {
+        actions.push(
+          `<button type="button" class="md-code-action" data-create-code title="${escapeHtml(createFileTitle)}">${escapeHtml(createFileLabel)}</button>`,
+        )
+      }
+      if (options.codeActions) {
+        actions.push(
+          `<button type="button" class="md-code-action" data-apply-code>${escapeHtml(applyCodeLabel)}</button>`,
+        )
+      }
+      if (actions.length > 0) {
+        out.push(
+          `<div class="md-code-block"><div class="md-code-head"><span>${escapeHtml(lang || 'code')}</span><span class="md-code-actions">${actions.join('')}</span></div>${code}</div>`,
+        )
+      } else {
+        out.push(code)
+      }
       continue
     }
 
@@ -59,7 +94,7 @@ export function renderMarkdown(src: string): string {
         quoteLines.push(lines[i].replace(/^>\s?/, ''))
         i++
       }
-      out.push(`<blockquote>${renderMarkdown(quoteLines.join('\n'))}</blockquote>`)
+      out.push(`<blockquote>${renderMarkdown(quoteLines.join('\n'), options)}</blockquote>`)
       continue
     }
 

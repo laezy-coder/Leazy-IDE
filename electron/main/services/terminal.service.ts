@@ -4,6 +4,7 @@ import { EV } from '@shared/channels'
 import type { IpcResult } from '@shared/ipc.types'
 import { fail, ok } from '@shared/errors'
 import { isPathAuthorized } from './workspace.service'
+import { m } from '../i18n'
 
 interface TerminalSession {
   id: string
@@ -42,7 +43,7 @@ export function createTerminal(
   input: { cwd: string },
 ): IpcResult<{ sessionId: string }> {
   if (!input.cwd || !isPathAuthorized(input.cwd)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '路径不在已授权的工作区内')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.pathUnauthorized'))
   }
   try {
     const { command, args } = shellCommand()
@@ -77,7 +78,7 @@ export function createTerminal(
 /** 向终端写入输入。 */
 export function writeTerminal(input: { sessionId: string; data: string }): IpcResult<void> {
   const session = sessions.get(input.sessionId)
-  if (!session) return fail('E_NOT_FOUND', '终端会话不存在或已结束')
+  if (!session) return fail('E_NOT_FOUND', m('mainProcess.terminalSessionGone'))
   try {
     // xterm 的回车是裸 \r；管道启动的 cmd/bash 需要完整换行才能执行。
     const data =

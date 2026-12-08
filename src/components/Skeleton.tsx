@@ -1,6 +1,7 @@
 'use client'
 
 import type { CSSProperties } from 'react'
+import { useI18n } from '@/i18n'
 
 /** 占位骨架：配合 globals.css 的 .skeleton 微光动画。 */
 export function Skeleton({
@@ -17,14 +18,15 @@ const CODE_WIDTHS = ['31%', '58%', '44%', '72%', '39%', '64%', '27%', '52%', '47
 
 /** 编辑器加载占位：行号槽 + 代码行。 */
 export function EditorSkeleton() {
+  const { t } = useI18n()
   return (
     <div
       className="flex h-full flex-col gap-[7px] overflow-hidden bg-editor px-4 py-4"
       role="status"
       aria-busy="true"
-      aria-label="正在加载文件"
+      aria-label={t('skeleton.loadingFileAria')}
     >
-      <span className="sr-only">正在加载文件…</span>
+      <span className="sr-only">{t('skeleton.loadingFile')}</span>
       {CODE_WIDTHS.map((width, i) => (
         <div key={i} className="flex h-[14px] items-center gap-4">
           <span className="w-6 shrink-0 text-right font-mono text-[10px] tabular-nums text-fg-subtle opacity-50">
@@ -50,14 +52,15 @@ const TREE_ROWS: Array<{ indent: number; width: string }> = [
 
 /** 文件树加载占位：缩进 + 图标 + 名称。 */
 export function TreeSkeleton({ rows = 8 }: { rows?: number }) {
+  const { t } = useI18n()
   return (
     <div
       className="space-y-0.5 px-2 py-2"
       role="status"
       aria-busy="true"
-      aria-label="正在加载文件树"
+      aria-label={t('skeleton.loadingTreeAria')}
     >
-      <span className="sr-only">正在加载文件树…</span>
+      <span className="sr-only">{t('skeleton.loadingTree')}</span>
       {TREE_ROWS.slice(0, rows).map((row, i) => (
         <div
           key={i}

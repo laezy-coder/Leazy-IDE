@@ -2,6 +2,7 @@
 
 import { useRef } from 'react'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
+import { useI18n } from '@/i18n'
 
 interface WorkspaceOpenDialogProps {
   name: string
@@ -20,6 +21,7 @@ export function WorkspaceOpenDialog({
   onOpenNew,
 }: WorkspaceOpenDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
+  const { t } = useI18n()
   useFocusTrap(dialogRef, true)
 
   return (
@@ -43,7 +45,7 @@ export function WorkspaceOpenDialog({
         }}
       >
         <h2 id="workspace-open-title" className="text-[13px] font-semibold text-fg">
-          打开工作区
+          {t('dialogs.workspaceTitle')}
         </h2>
         <p className="mt-2 truncate text-[13px] font-medium text-fg" title={path}>
           {name}
@@ -52,17 +54,17 @@ export function WorkspaceOpenDialog({
           {path}
         </p>
         <p className="mt-3 text-[12px] leading-relaxed text-fg-muted">
-          选择打开方式。在新窗口打开时，当前窗口的工作区保持不变。
+          {t('dialogs.workspaceHint')}
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={onCancel} className="btn btn-ghost">
-            取消
+            {t('common.cancel')}
           </button>
           <button type="button" onClick={onOpenNew} className="btn">
-            新窗口
+            {t('dialogs.newWindow')}
           </button>
           <button type="button" onClick={onOpenCurrent} className="btn btn-primary" data-autofocus>
-            当前窗口
+            {t('dialogs.currentWindow')}
           </button>
         </div>
       </div>

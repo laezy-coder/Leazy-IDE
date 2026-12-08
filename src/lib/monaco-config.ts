@@ -5,6 +5,7 @@ import {
   matchWorkspacePaths,
   snippetsForLanguage,
 } from './monaco-snippets'
+import { getActiveLocale, translate } from '@/i18n/translate'
 
 type MonacoApi = typeof Monaco
 
@@ -562,7 +563,7 @@ export function registerEditorFeatures(monaco: MonacoApi): void {
             label: snippet.label,
             kind: monaco.languages.CompletionItemKind.Snippet,
             detail: snippet.detail,
-            documentation: snippet.documentation,
+            documentation: translate(getActiveLocale(), snippet.documentationKey),
             insertText: snippet.insertText,
             insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
             range,

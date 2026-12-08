@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 
 interface ImagePreviewProps {
   path: string
@@ -9,6 +10,7 @@ interface ImagePreviewProps {
 }
 
 export function ImagePreview({ path, name }: ImagePreviewProps) {
+  const { t } = useI18n()
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -91,7 +93,7 @@ export function ImagePreview({ path, name }: ImagePreviewProps) {
   }
 
   if (!dataUrl) {
-    return <div className="flex h-full items-center justify-center text-xs text-fg-muted">加载图片…</div>
+    return <div className="flex h-full items-center justify-center text-xs text-fg-muted">{t('preview.loadingImage')}</div>
   }
 
   const zoomPct = Math.round(zoom * 100)
@@ -104,12 +106,12 @@ export function ImagePreview({ path, name }: ImagePreviewProps) {
           <span className="font-mono text-[10px] tabular-nums text-fg-subtle">{imgSize.w}×{imgSize.h}</span>
         )}
         <div className="flex-1" />
-        <button type="button" onClick={() => { setFit(false); setZoom((z) => Math.max(0.1, z / 1.25)) }} className="btn h-6 min-w-6 px-1.5 text-[11px]" aria-label="缩小">−</button>
-        <button type="button" onClick={handleFit} className="btn h-6 px-2 text-[11px]" title="适应窗口">
-          {fit ? `${zoomPct}%` : '适应'}
+        <button type="button" onClick={() => { setFit(false); setZoom((z) => Math.max(0.1, z / 1.25)) }} className="btn h-6 min-w-6 px-1.5 text-[11px]" aria-label={t('preview.zoomOut')}>−</button>
+        <button type="button" onClick={handleFit} className="btn h-6 px-2 text-[11px]" title={t('preview.fitWindow')}>
+          {fit ? `${zoomPct}%` : t('preview.fit')}
         </button>
-        <button type="button" onClick={() => { setFit(false); setZoom((z) => Math.min(20, z * 1.25)) }} className="btn h-6 min-w-6 px-1.5 text-[11px]" aria-label="放大">+</button>
-        <button type="button" onClick={() => { setFit(false); setZoom(1); setOffset({ x: 0, y: 0 }) }} className="btn h-6 px-2 text-[11px]" title="实际大小">1:1</button>
+        <button type="button" onClick={() => { setFit(false); setZoom((z) => Math.min(20, z * 1.25)) }} className="btn h-6 min-w-6 px-1.5 text-[11px]" aria-label={t('preview.zoomIn')}>+</button>
+        <button type="button" onClick={() => { setFit(false); setZoom(1); setOffset({ x: 0, y: 0 }) }} className="btn h-6 px-2 text-[11px]" title={t('preview.actualSize')}>1:1</button>
         <span className="w-10 text-right font-mono text-[10px] tabular-nums text-fg-subtle">{zoomPct}%</span>
       </div>
       <div

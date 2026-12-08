@@ -21,6 +21,27 @@ describe('renderMarkdown', () => {
     expect(html).toContain('&lt;')
   })
 
+  it('可选地为代码块渲染应用动作', () => {
+    const html = renderMarkdown('```ts\nconst a = 1\n```', { codeActions: true })
+    expect(html).toContain('md-code-block')
+    expect(html).toContain('data-apply-code')
+    expect(html).toContain('应用修改')
+    expect(renderMarkdown('```ts\nconst a = 1\n```')).not.toContain('data-apply-code')
+  })
+
+  it('可选地为代码块渲染创建文件动作', () => {
+    const html = renderMarkdown('```html\n<p>hi</p>\n```', { createFileActions: true })
+    expect(html).toContain('data-create-code')
+    expect(html).toContain('创建文件')
+    const both = renderMarkdown('```ts\nconst a = 1\n```', {
+      codeActions: true,
+      createFileActions: true,
+    })
+    expect(both).toContain('data-create-code')
+    expect(both).toContain('data-apply-code')
+    expect(renderMarkdown('```ts\nconst a = 1\n```')).not.toContain('data-create-code')
+  })
+
   it('渲染无序与有序列表', () => {
     expect(renderMarkdown('- a\n- b')).toContain('<ul><li>a</li><li>b</li></ul>')
     expect(renderMarkdown('1. a\n2. b')).toContain('<ol><li>a</li><li>b</li></ol>')

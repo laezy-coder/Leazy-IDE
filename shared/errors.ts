@@ -12,7 +12,7 @@ export function fail(code: IpcErrorCode, message: string, detail?: string): IpcR
 }
 
 /** 将任意异常统一转为 IpcResult 失败信封。 */
-export function failFromError(err: unknown, message = '发生内部错误'): IpcResult<never> {
+export function failFromError(err: unknown, message: string): IpcResult<never> {
   const detail = err instanceof Error ? err.message : String(err)
   return fail('E_INTERNAL', message, detail)
 }

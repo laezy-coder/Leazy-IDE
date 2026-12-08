@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useI18n } from '@/i18n'
 
 const TOAST_MS = 8000
 const STACK_LIMIT = 10
@@ -31,6 +32,7 @@ const UndoContext = createContext<UndoContextValue | null>(null)
  * 8 秒内可撤销；栈上限与主进程回收站记录一致。
  */
 export function UndoProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n()
   const [toast, setToast] = useState<Toast | null>(null)
   const [toastNonce, setToastNonce] = useState(0)
   const stackRef = useRef<UndoEntry[]>([])
@@ -100,7 +102,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       try {
         error = await entry.run()
       } catch (err) {
-        error = err instanceof Error ? err.message : '撤销失败'
+        error = err instanceof Error ? err.message : t('undo.failed')
       } finally {
         busyRef.current = false
       }
@@ -109,10 +111,10 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
         if (stackRef.current.length > STACK_LIMIT) stackRef.current.shift()
         show({ kind: 'error', message: error }, 5000)
       } else {
-        show({ kind: 'info', message: '已撤销' }, 1800)
+        show({ kind: 'info', message: t('undo.done') }, 1800)
       }
     },
-    [clearTimer, show],
+    [clearTimer, show, t],
   )
 
   const undoLatest = useCallback(async () => {
@@ -180,7 +182,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
                 onClick={undoFromToast}
                 className="btn btn-ghost h-6 shrink-0 px-2 text-[12px] font-semibold text-accent hover:text-accent"
               >
-                撤销
+                {t('common.undo')}
               </button>
             )}
           </div>
@@ -192,6 +194,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
 
 export function useUndo(): UndoContextValue {
   const ctx = useContext(UndoContext)
-  if (!ctx) throw new Error('useUndo 必须在 UndoProvider 内使用')
+  const { t } = useI18n()
+  if (!ctx) throw new Error(t('undo.hookError'))
   return ctx
 }

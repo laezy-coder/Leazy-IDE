@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { renderMarkdown } from '@/lib/markdown'
+import { useI18n } from '@/i18n'
 
 interface MarkdownPreviewProps {
   content: string
@@ -12,6 +13,7 @@ interface MarkdownPreviewProps {
 type ViewMode = 'source' | 'preview' | 'split'
 
 export function MarkdownPreview({ content, onChange, readOnly }: MarkdownPreviewProps) {
+  const { t } = useI18n()
   const [mode, setMode] = useState<ViewMode>('split')
 
   const html = useMemo(() => renderMarkdown(content), [content])
@@ -29,13 +31,17 @@ export function MarkdownPreview({ content, onChange, readOnly }: MarkdownPreview
                 mode === m ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:text-fg'
               }`}
             >
-              {m === 'source' ? '源码' : m === 'split' ? '并排' : '预览'}
+              {m === 'source'
+                ? t('preview.markdownSource')
+                : m === 'split'
+                  ? t('preview.markdownSplit')
+                  : t('preview.markdownPreview')}
             </button>
           ))}
         </div>
         <div className="flex-1" />
         <span className="font-mono text-[10px] tabular-nums text-fg-subtle">
-          {content.split('\n').length} 行
+          {t('preview.lines', { count: content.split('\n').length })}
         </span>
       </div>
 
@@ -62,7 +68,7 @@ export function MarkdownPreview({ content, onChange, readOnly }: MarkdownPreview
         {mode === 'split' && (
           <div className="flex h-full">
             <div className="flex w-1/2 flex-col border-r border-line-subtle">
-              <div className="shrink-0 border-b border-line-subtle px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-fg-subtle">源码</div>
+              <div className="shrink-0 border-b border-line-subtle px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-fg-subtle">{t('preview.markdownSource')}</div>
               <textarea
                 value={content}
                 onChange={(e) => onChange(e.target.value)}
@@ -72,7 +78,7 @@ export function MarkdownPreview({ content, onChange, readOnly }: MarkdownPreview
               />
             </div>
             <div className="flex w-1/2 flex-col">
-              <div className="shrink-0 border-b border-line-subtle px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-fg-subtle">预览</div>
+              <div className="shrink-0 border-b border-line-subtle px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-fg-subtle">{t('preview.markdownPreview')}</div>
               <div className="min-h-0 flex-1 overflow-auto bg-bg-base p-4">
                 <div
                   className="md-body"

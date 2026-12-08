@@ -9,6 +9,7 @@ import type {
 import { fail, failFromError, ok } from '@shared/errors'
 import { extractDefinitions, extractReferences, isCodeFileName } from '@shared/symbol-search'
 import { isPathAuthorized } from './workspace.service'
+import { m } from '../i18n'
 
 const MAX_FILES = 6000
 const MAX_FILE_BYTES = 512 * 1024
@@ -128,9 +129,9 @@ export function invalidateSymbolCache(root?: string): void {
 
 function validateQuery(input: SymbolQuery): string | null {
   if (!input || typeof input.root !== 'string' || typeof input.name !== 'string') {
-    return '无效的符号查询'
+    return m('mainProcess.invalidSymbolQuery')
   }
-  if (!NAME_PATTERN.test(input.name)) return '光标处不是可导航的标识符'
+  if (!NAME_PATTERN.test(input.name)) return m('mainProcess.notNavigableIdentifier')
   return null
 }
 
@@ -171,7 +172,7 @@ export async function findDefinition(input: SymbolQuery): Promise<IpcResult<Symb
   const invalid = validateQuery(input)
   if (invalid) return fail('E_INTERNAL', invalid)
   if (!isPathAuthorized(input.root)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '工作区不在授权范围内')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.workspaceOutOfScope'))
   }
   const limit = Math.min(clampLimit(input.limit), 50)
 
@@ -197,7 +198,7 @@ export async function findDefinition(input: SymbolQuery): Promise<IpcResult<Symb
       truncated,
     })
   } catch (err) {
-    return failFromError(err, '查找定义失败')
+    return failFromError(err, m('mainProcess.findDefinitionFailed'))
   }
 }
 
@@ -205,7 +206,7 @@ export async function findReferences(input: SymbolQuery): Promise<IpcResult<Symb
   const invalid = validateQuery(input)
   if (invalid) return fail('E_INTERNAL', invalid)
   if (!isPathAuthorized(input.root)) {
-    return fail('E_PATH_OUT_OF_SCOPE', '工作区不在授权范围内')
+    return fail('E_PATH_OUT_OF_SCOPE', m('mainProcess.workspaceOutOfScope'))
   }
   const limit = clampLimit(input.limit)
 
@@ -241,6 +242,6 @@ export async function findReferences(input: SymbolQuery): Promise<IpcResult<Symb
       truncated: truncated || locations.length > limit || workspace.truncated,
     })
   } catch (err) {
-    return failFromError(err, '查找引用失败')
+    return failFromError(err, m('mainProcess.findReferencesFailed'))
   }
 }

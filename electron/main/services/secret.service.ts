@@ -3,6 +3,7 @@ import { promises as fsp } from 'node:fs'
 import { join } from 'node:path'
 import type { ApiKeySaveInput, ApiKeyStatus, ApiProvider, IpcResult } from '@shared/ipc.types'
 import { fail, failFromError, ok } from '@shared/errors'
+import { m } from '../i18n'
 
 const SECRET_FILE = 'api-secret.json'
 const MAX_KEY_LENGTH = 8192
@@ -80,35 +81,35 @@ export async function getApiKeyStatus(): Promise<IpcResult<ApiKeyStatus>> {
   try {
     return ok(toStatus(await readStored()))
   } catch (err) {
-    return failFromError(err, '读取 API Key 状态失败')
+    return failFromError(err, m('mainProcess.readKeyStatusFailed'))
   }
 }
 
 export async function saveApiKey(input: ApiKeySaveInput): Promise<IpcResult<ApiKeyStatus>> {
   if (!input || !PROVIDERS.includes(input.provider)) {
-    return fail('E_INTERNAL', '未知的服务类型')
+    return fail('E_INTERNAL', m('mainProcess.unknownService'))
   }
   const key = typeof input.apiKey === 'string' ? input.apiKey.trim() : ''
-  if (!key) return fail('E_INTERNAL', 'API Key 不能为空')
-  if (key.length > MAX_KEY_LENGTH) return fail('E_INTERNAL', 'API Key 过长')
+  if (!key) return fail('E_INTERNAL', m('mainProcess.apiKeyEmpty'))
+  if (key.length > MAX_KEY_LENGTH) return fail('E_INTERNAL', m('mainProcess.apiKeyTooLong'))
 
   const baseUrlInput = typeof input.baseUrl === 'string' ? input.baseUrl.trim() : ''
   if (baseUrlInput.length > MAX_BASE_URL_LENGTH) {
-    return fail('E_INTERNAL', '服务地址过长')
+    return fail('E_INTERNAL', m('mainProcess.baseUrlTooLong'))
   }
   if (baseUrlInput && !/^https?:\/\/[^\s]+$/i.test(baseUrlInput)) {
-    return fail('E_INTERNAL', '服务地址必须以 http:// 或 https:// 开头')
+    return fail('E_INTERNAL', m('mainProcess.baseUrlInvalid'))
   }
   const baseUrl = baseUrlInput ? baseUrlInput.replace(/\/+$/, '') : null
 
   const modelInput = typeof input.model === 'string' ? input.model.trim() : ''
   if (modelInput.length > MAX_MODEL_LENGTH) {
-    return fail('E_INTERNAL', '模型名称过长')
+    return fail('E_INTERNAL', m('mainProcess.modelNameTooLong'))
   }
   const model = modelInput || null
 
   if (!encryptionAvailable()) {
-    return fail('E_INTERNAL', '当前系统不支持安全存储，无法保存 API Key')
+    return fail('E_INTERNAL', m('mainProcess.secureStorageUnavailable'))
   }
 
   try {
@@ -124,7 +125,7 @@ export async function saveApiKey(input: ApiKeySaveInput): Promise<IpcResult<ApiK
     await writeStored(secret)
     return ok(toStatus(secret))
   } catch (err) {
-    return failFromError(err, '保存 API Key 失败')
+    return failFromError(err, m('mainProcess.saveKeyFailed'))
   }
 }
 
@@ -133,7 +134,7 @@ export async function clearApiKey(): Promise<IpcResult<ApiKeyStatus>> {
     await fsp.rm(secretPath(), { force: true })
     return ok(toStatus(null))
   } catch (err) {
-    return failFromError(err, '清除 API Key 失败')
+    return failFromError(err, m('mainProcess.clearKeyFailed'))
   }
 }
 

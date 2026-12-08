@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import type { DirEntry } from '@shared/ipc.types'
 import type { FlowGraph } from '@/lib/flowchart-types'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
 
 type PreviewType = 'none' | 'image' | 'markdown' | 'pdf' | 'video' | 'audio' | 'office'
 
@@ -103,6 +104,7 @@ function baseTab(input: {
 }
 
 export function useEditorTabs() {
+  const { t } = useI18n()
   const [tabs, setTabs] = useState<EditorTab[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
 
@@ -137,7 +139,7 @@ export function useEditorTabs() {
     }
 
     const res = await leazy.fs.readText({ path: entry.path })
-    let content = res.ok ? res.data.content : `// 加载失败: ${res.error.message}`
+    let content = res.ok ? res.data.content : `// ${t('editor.loadFailed', { error: res.error.message })}`
     let dirty = false
     if (res.ok) {
       // 其他窗口可能有尚未保存的内容，优先沿用脏快照
@@ -160,7 +162,7 @@ export function useEditorTabs() {
           : t,
       ),
     )
-  }, [tabs])
+  }, [tabs, t])
 
   const openFolder = useCallback((input: { path: string; name: string }) => {
     const id = tabId('folder', input.path)
@@ -251,11 +253,11 @@ export function useEditorTabs() {
       if (prev.some((t) => t.id === id)) return prev
       return [
         ...prev,
-        { ...baseTab({ id, kind: 'history', path: 'history', name: '历史' }), readOnly: true },
+        { ...baseTab({ id, kind: 'history', path: 'history', name: t('editor.historyTitle') }), readOnly: true },
       ]
     })
     setActiveId(id)
-  }, [])
+  }, [t])
 
   const openDiff = useCallback((meta: DiffTabMeta) => {
     const id = tabId('diff', `${meta.leftPath}\u0000${meta.rightPath}`)

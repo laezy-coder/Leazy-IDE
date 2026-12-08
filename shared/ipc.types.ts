@@ -99,6 +99,21 @@ export type AppCommand =
   | 'toggle-theme'
   | 'open-settings'
   | 'open-history'
+  | 'export-diagnostics'
+
+/** 渲染层上报给主进程的结构化日志（只含错误摘要，不含文件内容）。 */
+export interface RendererLogInput {
+  level?: 'debug' | 'info' | 'warn' | 'error'
+  message?: string
+  stack?: string
+  source?: string
+  url?: string
+}
+
+/** 渲染层首帧可交互时刻，用于启动耗时基线。 */
+export interface RendererReadyInput {
+  elapsedMs?: number
+}
 /* ---------- 搜索 ---------- */
 
 export interface SearchQuery {
@@ -167,6 +182,15 @@ export interface PanelConfig {
   filePath?: string
   fileName?: string
   title: string
+}
+
+/* ---------- AI 对话独立窗口 ---------- */
+
+export interface ChatWindowInput {
+  threadId: string
+  title?: string
+  workspacePath?: string
+  workspaceName?: string
 }
 
 /** 面板窗口位置/尺寸记忆。 */
@@ -336,9 +360,141 @@ export interface AiChatMessage {
   content: string
 }
 
+/** 随对话附加的项目上下文；selection 表示选区，file 表示整个文件。 */
+export interface AiChatContextItem {
+  path: string
+  name: string
+  kind: 'file' | 'selection'
+  content: string
+  startLine?: number
+  endLine?: number
+}
+
+/** 对话模式：chat 只回答，agent 可调用工作区工具。 */
+export type AiChatMode = 'chat' | 'agent'
+
 export interface AiChatInput {
   requestId: string
   messages: AiChatMessage[]
+  context?: AiChatContextItem[]
+  /** inline-edit 只输出替换代码，不寒暄、不加 Markdown 围栏。 */
+  purpose?: 'chat' | 'inline-edit'
+  /** 对话模式，默认 chat。 */
+  mode?: AiChatMode
+  /** Agent 模式使用的工作区根目录，必须已授权。 */
+  workspacePath?: string | null
+}
+
+export type AiAgentStepStatus =
+  | 'running'
+  | 'awaiting-approval'
+  | 'done'
+  | 'error'
+  | 'denied'
+
+export interface AiAgentPatchStats {
+  added: number
+  removed: number
+}
+
+/** Agent 执行过程中的一步，可持久化到会话记录。 */
+export interface AiAgentStep {
+  id: string
+  tool: string
+  title: string
+  detail?: string
+  preview?: string
+  output?: string
+  status: AiAgentStepStatus
+  approvalId?: string
+  /** 该步骤由自动批准规则放行，未弹窗询问。 */
+  autoApproved?: boolean
+  /** 是否可以提供“始终允许”选项（危险命令为 false）。 */
+  autoApproveEligible?: boolean
+  /** 本步骤涉及的文件（相对工作区路径）。 */
+  files?: string[]
+  /** 补丁类工具的行数统计。 */
+  patchStats?: AiAgentPatchStats
+}
+
+export interface AiAgentStepEvent {
+  requestId: string
+  step: AiAgentStep
+}
+
+export type AiAgentApprovalRemember = 'session' | 'always'
+
+export interface AiAgentApprovalInput {
+  requestId: string
+  approvalId: string
+  approved: boolean
+  /** 用户选择“本次会话允许”或“始终允许”时携带。 */
+  remember?: AiAgentApprovalRemember
+}
+
+/* ---------- Agent 自动批准规则（与管理接口） ---------- */
+
+export type {
+  AgentApprovalTool,
+  AgentAutoApproveRule,
+  AgentRuleMatch,
+  AgentRuleScope,
+} from './agent-policy'
+import type {
+  AgentApprovalTool,
+  AgentRuleMatch,
+  AgentRuleScope,
+} from './agent-policy'
+
+export interface AgentApprovalRuleInput {
+  tool: AgentApprovalTool
+  scope: AgentRuleScope
+  workspacePath?: string | null
+  /** run_command 的命令或前缀；文件类工具忽略。 */
+  command?: string
+  value?: string
+  match?: AgentRuleMatch
+}
+
+/* ---------- Agent 运行记录与回滚 ---------- */
+
+export type AgentRunStatus = 'running' | 'completed' | 'stopped' | 'failed' | 'interrupted'
+
+export interface AgentRunRecord {
+  runId: string
+  workspacePath: string
+  title: string
+  startedAt: number
+  updatedAt: number
+  status: AgentRunStatus
+  messages: AiChatMessage[]
+  steps: AiAgentStep[]
+  hasCheckpoint: boolean
+  /** 检查点运行标识（当前与 runId 相同），用于回滚。 */
+  checkpointRunId?: string
+  /** 已成功回滚的时间；回滚后不再出现在“未完成运行”列表中。 */
+  rolledBackAt?: number
+  error?: string
+}
+
+export interface AgentRollbackFile {
+  path: string
+  existed: boolean
+  action: 'restore' | 'delete'
+}
+
+export interface AgentRollbackPreview {
+  runId: string
+  workspacePath: string
+  files: AgentRollbackFile[]
+  rolledBackAt: number | null
+}
+
+export interface AgentRollbackResult {
+  runId: string
+  restored: string[]
+  deleted: string[]
+  failed: Array<{ path: string; message: string }>
 }
 
 export interface AiChatDeltaEvent {

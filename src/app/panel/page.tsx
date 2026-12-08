@@ -19,10 +19,12 @@ import {
 } from '@/lib/theme-presets'
 import { applyAccentColor, normalizeAccentHex } from '@/lib/accent-color'
 import { normalizeIconTheme, type IconTheme } from '@/lib/icon-theme'
+import { useI18n } from '@/i18n'
 
 const EditorPane = dynamic(() => import('@/components/EditorPane').then((m) => m.EditorPane), { ssr: false })
 
 function PanelContent() {
+  const { t } = useI18n()
   const [config, setConfig] = useState<PanelConfig | null>(null)
   const [editorTab, setEditorTab] = useState<EditorTab | null>(null)
   const [themePreset, setThemePreset] = useState<ThemePresetId>(DEFAULT_THEME_PRESET)
@@ -132,7 +134,7 @@ function PanelContent() {
   }, [editorTab])
 
   if (!config) {
-    return <div className="flex h-full items-center justify-center text-xs text-fg-muted">加载中…</div>
+    return <div className="flex h-full items-center justify-center text-xs text-fg-muted">{t('common.loading')}</div>
   }
 
   return (
@@ -163,7 +165,7 @@ function PanelContent() {
         {config.type === 'outline' && (
           <div className="flex w-full flex-col">
             <div className="flex h-9 shrink-0 items-center border-b border-line-subtle bg-bg-panel px-3">
-              <span className="eyebrow">大纲</span>
+              <span className="eyebrow">{t('sidebar.outline')}</span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
               {editorTab ? (
@@ -173,7 +175,7 @@ function PanelContent() {
                   onJumpToLine={() => {}}
                 />
               ) : (
-                <p className="px-3 py-3 text-[11px] text-fg-muted">未指定文件</p>
+                <p className="px-3 py-3 text-[11px] text-fg-muted">{t('panels.noFileSpecified')}</p>
               )}
             </div>
           </div>
@@ -203,8 +205,9 @@ function PanelContent() {
 }
 
 export default function PanelPage() {
+  const { t } = useI18n()
   return (
-    <Suspense fallback={<div className="flex h-screen items-center justify-center text-xs text-fg-muted">加载中…</div>}>
+    <Suspense fallback={<div className="flex h-screen items-center justify-center text-xs text-fg-muted">{t('common.loading')}</div>}>
       <PanelContent />
     </Suspense>
   )

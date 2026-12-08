@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
+import { useI18n } from '@/i18n'
 
 interface OutlinePanelProps {
   content: string
@@ -75,10 +76,11 @@ function extractSymbols(content: string, language: string): SymbolItem[] {
 }
 
 export function OutlinePanel({ content, language, onJumpToLine }: OutlinePanelProps) {
+  const { t } = useI18n()
   const symbols = useMemo(() => extractSymbols(content, language), [content, language])
 
   if (symbols.length === 0) {
-    return <p className="px-3 py-3 text-[11px] text-fg-muted">无可用符号</p>
+    return <p className="px-3 py-3 text-[11px] text-fg-muted">{t('outline.empty')}</p>
   }
 
   return (

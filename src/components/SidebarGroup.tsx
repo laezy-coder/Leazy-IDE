@@ -3,6 +3,7 @@
 import type { IconName } from './Icon'
 import { Icon } from './Icon'
 import { useDetachDrag } from '@/hooks/useDetachDrag'
+import { useI18n } from '@/i18n'
 
 interface SidebarGroupProps {
   id: string
@@ -37,6 +38,7 @@ export function SidebarGroup({
   children,
 }: SidebarGroupProps) {
   const detachProps = useDetachDrag(onDetach)
+  const { t } = useI18n()
   return (
     <section
       id={`sidebar-group-${id}`}
@@ -51,8 +53,8 @@ export function SidebarGroup({
           type="button"
           onClick={onToggle}
           title={
-            `${collapsed ? `展开「${title}」` : `收起「${title}」`}` +
-            (onDetach ? ' · 拖出窗口可弹出' : '')
+            t(collapsed ? 'sidebar.expand' : 'sidebar.collapse', { title }) +
+            (onDetach ? ` · ${t('sidebar.detachHint')}` : '')
           }
           aria-expanded={!collapsed}
           className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 text-left transition-colors"

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import type { EditorTab } from '@/hooks/useEditorTabs'
+import { useI18n } from '@/i18n'
 import { Icon } from './Icon'
 
 interface EditorTabsProps {
@@ -30,6 +31,7 @@ export function EditorTabs({
   const didDrop = useRef(false)
   const [hoverId, setHoverId] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
+  const { t } = useI18n()
 
   if (tabs.length === 0) return null
 
@@ -130,7 +132,7 @@ export function EditorTabs({
             {flowLabel && tab.kind === 'file' && (
               <span
                 className="shrink-0 text-accent"
-                title={`流程：${flowLabel}（点击标签在流程中定位）`}
+                title={t('tabs.flowTitle', { name: flowLabel })}
               >
                 <Icon name="workflow" size={11} />
               </span>
@@ -138,7 +140,7 @@ export function EditorTabs({
             <span className="max-w-[150px] truncate">{tab.name}</span>
             <button
               type="button"
-              aria-label={`关闭 ${tab.name}`}
+              aria-label={t('tabs.closeNamed', { name: tab.name })}
               onClick={(e) => {
                 e.stopPropagation()
                 onClose(tab.id)
@@ -156,7 +158,7 @@ export function EditorTabs({
         <button
           type="button"
           onClick={onPopout}
-          title="弹出编辑器窗口"
+          title={t('tabs.popoutEditor')}
           className="icon-btn my-1.5 ml-1.5"
         >
           <Icon name="popout" size={14} />

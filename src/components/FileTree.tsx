@@ -9,6 +9,7 @@ import { Icon, FileIcon } from './Icon'
 import { TreeSkeleton } from './Skeleton'
 import { useUndo } from './UndoProvider'
 import type { TreeNode } from '@/hooks/useFileTree'
+import { useI18n } from '@/i18n'
 
 interface FileTreeProps {
   nodes: TreeNode[]
@@ -112,6 +113,7 @@ export function FileTree({
   const anchorRef = useRef<string | null>(null)
   const dragPathsRef = useRef<string[]>([])
   const { pushUndo } = useUndo()
+  const { t } = useI18n()
 
   useEffect(() => {
     if (activePath) {
@@ -160,14 +162,17 @@ export function FileTree({
       for (const dir of dirs) onRefreshDir(dir)
       setSelected(new Set())
       pushUndo({
-        message: `已删除 ${res.data.items.length} 项`,
+        message: t('files.deletedCount', { count: res.data.items.length }),
         run: async () => {
           const restored = await leazy.fs.restore({ undoId: res.data.undoId })
           if (!restored.ok) return restored.error.message
           for (const dir of dirs) onRefreshDir(dir)
           const failed = restored.data.failed?.length ?? 0
           if (failed > 0) {
-            return `已恢复 ${restored.data.items?.length ?? 0} 项，${failed} 项失败`
+            return t('files.restoredCount', {
+              count: restored.data.items?.length ?? 0,
+              failed,
+            })
           }
           return null
         },
@@ -202,12 +207,12 @@ export function FileTree({
       setSelected(new Set(moved.map((item) => item.newPath)))
       if (firstError) onError(firstError)
       if (moved.length === 0) {
-        if (!firstError) onError('所选项目已在目标文件夹中')
+        if (!firstError) onError(t('files.alreadyInTarget'))
         return
       }
 
       pushUndo({
-        message: `已移动 ${moved.length} 项`,
+        message: t('files.movedCount', { count: moved.length }),
         run: async () => {
           let failure: string | null = null
           for (const item of [...moved].reverse()) {
@@ -265,7 +270,9 @@ export function FileTree({
         const multiItems: ContextMenuItem[] = []
         if (onToggleBookmark && targetEntries.length > 0) {
           multiItems.push({
-            label: allMarked ? `取消收藏 ${targetEntries.length} 项` : `收藏 ${targetEntries.length} 项`,
+            label: allMarked
+              ? t('files.unbookmarkCount', { count: targetEntries.length })
+              : t('files.bookmarkCount', { count: targetEntries.length }),
             icon: 'star',
             onClick: () => onToggleBookmark(targetEntries),
           })
@@ -276,19 +283,19 @@ export function FileTree({
           targetEntries.every((item) => item.type === 'file')
         ) {
           multiItems.push({
-            label: '比较所选文件',
+            label: t('files.compareSelected'),
             icon: 'diff',
             onClick: () => onCompareFiles(targetEntries[0], targetEntries[1]),
           })
         }
         multiItems.push(
           {
-            label: '移动到…',
+            label: t('files.moveTo'),
             icon: 'folder-open',
             onClick: () => void moveMany(targets),
           },
           {
-            label: `删除 ${targets.length} 项`,
+            label: t('files.deleteCount', { count: targets.length }),
             icon: 'trash',
             danger: true,
             onClick: () => void deleteMany(targets),
@@ -306,20 +313,20 @@ export function FileTree({
 
       if (entry.type === 'directory') {
         items.push(
-          { label: '新建文件', icon: 'file-plus', onClick: () => setInlineAction({ type: 'newFile', dir: entry.path }) },
-          { label: '新建文件夹', icon: 'folder-plus', onClick: () => setInlineAction({ type: 'newDir', dir: entry.path }) },
-          { label: '刷新', icon: 'refresh', onClick: () => onRefreshDir(entry.path) },
+          { label: t('files.newFile'), icon: 'file-plus', onClick: () => setInlineAction({ type: 'newFile', dir: entry.path }) },
+          { label: t('files.newFolder'), icon: 'folder-plus', onClick: () => setInlineAction({ type: 'newDir', dir: entry.path }) },
+          { label: t('files.refresh'), icon: 'refresh', onClick: () => onRefreshDir(entry.path) },
           { label: '', onClick: () => {}, separator: true },
         )
       }
 
       items.push(
-        { label: '重命名', icon: 'edit', onClick: () => setInlineAction({ type: 'rename', path: entry.path, currentName: entry.name }) },
+        { label: t('files.rename'), icon: 'edit', onClick: () => setInlineAction({ type: 'rename', path: entry.path, currentName: entry.name }) },
       )
 
       if (onToggleBookmark) {
         items.push({
-          label: bookmarkedPaths?.has(entry.path) ? '取消收藏' : '收藏',
+          label: bookmarkedPaths?.has(entry.path) ? t('files.unbookmark') : t('files.bookmark'),
           icon: 'star',
           onClick: () => onToggleBookmark([entry]),
         })
@@ -327,7 +334,7 @@ export function FileTree({
 
       items.push(
         {
-          label: '删除',
+          label: t('files.delete'),
           icon: 'trash',
           danger: true,
           onClick: async () => {
@@ -341,7 +348,7 @@ export function FileTree({
             const dir = parentDir(entry.path)
             onRefreshDir(dir)
             pushUndo({
-              message: `已删除「${name}」`,
+              message: t('files.deletedName', { name }),
               run: async () => {
                 const restored = await leazy.fs.restore({ undoId })
                 if (!restored.ok) return restored.error.message
@@ -356,7 +363,7 @@ export function FileTree({
       if (leazy && entry.type === 'file') {
         items.push(
           { label: '', onClick: () => {}, separator: true },
-          { label: '在资源管理器中显示', icon: 'folder-open', onClick: () => leazy.app.showInFolder({ path: entry.path }) },
+          { label: t('files.showInFolder'), icon: 'folder-open', onClick: () => leazy.app.showInFolder({ path: entry.path }) },
         )
       }
 
@@ -500,7 +507,7 @@ export function FileTree({
           if (res.data.name !== oldName) {
             const newPath = res.data.path
             pushUndo({
-              message: `已重命名为「${res.data.name}」`,
+              message: t('files.renamedTo', { name: res.data.name }),
               run: async () => {
                 const back = await leazy.fs.rename({ path: newPath, newName: oldName })
                 if (!back.ok) return back.error.message
@@ -545,8 +552,8 @@ export function FileTree({
       <EmptyState
         className="min-h-[180px]"
         illustration="folder"
-        message="这个文件夹是空的"
-        actionLabel="新建文件"
+        message={t('files.emptyFolder')}
+        actionLabel={t('files.newFile')}
         onAction={onCreateFile}
         shortcut="Ctrl+N"
       />
@@ -571,7 +578,7 @@ export function FileTree({
               setDropTarget((prev) => (prev === rootPath ? null : prev))
             }}
             onDrop={(e) => handleDropOnDir(e, rootPath)}
-            title="拖到这里移动到工作区根目录"
+            title={t('files.dropToRoot')}
             className={`absolute inset-x-1.5 top-1.5 z-10 flex items-center justify-center gap-1.5 overflow-hidden rounded-md border border-dashed text-[11px] transition-all ${
               dropTarget === rootPath
                 ? 'h-7 border-accent bg-accent-soft text-fg'
@@ -579,7 +586,7 @@ export function FileTree({
             }`}
           >
             <Icon name="folder" size={13} />
-            移动到工作区根目录
+            {t('files.moveToRoot')}
           </div>
         )}
         <ul
@@ -638,7 +645,7 @@ export function FileTree({
                         : 'text-fg-muted hover:bg-bg-hover hover:text-fg'
                   }`}
                   style={{ paddingLeft: indent }}
-                  title={`${entry.path}\n拖到文件夹可移动，按住 Alt 拖出到资源管理器`}
+                  title={t('files.dragHint', { path: entry.path })}
                 >
                   {entry.type === 'directory' ? (
                     <span className="flex w-4 shrink-0 items-center justify-center text-fg-subtle">
@@ -662,7 +669,7 @@ export function FileTree({
                   </span>
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                   {bookmarkedPaths?.has(entry.path) && (
-                    <span className="shrink-0 text-accent" title="已收藏">
+                    <span className="shrink-0 text-accent" title={t('files.bookmarkedTitle')}>
                       <Icon name="star" size={11} />
                     </span>
                   )}
@@ -679,7 +686,11 @@ export function FileTree({
                   <input
                     type="text"
                     autoFocus
-                    placeholder={newInline === 'file' ? '文件名' : '文件夹名'}
+                    placeholder={
+                      newInline === 'file'
+                        ? t('files.fileNamePlaceholder')
+                        : t('files.folderNamePlaceholder')
+                    }
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') void handleInlineSubmit()
                       if (e.key === 'Escape') { setInlineAction(null); setInlineValue('') }

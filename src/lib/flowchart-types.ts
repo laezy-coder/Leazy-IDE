@@ -1,3 +1,5 @@
+import type { MessageKey } from '@/i18n/types'
+
 export type FlowNodeType = 'start' | 'task' | 'decision' | 'end' | 'io'
 
 export type FlowActionKind = 'none' | 'open-file' | 'run-script' | 'open-folder'
@@ -50,7 +52,8 @@ export type FlowSelection =
 /** 图结构问题（用于属性面板提示与保存前自检）。 */
 interface FlowIssue {
   level: 'error' | 'warn'
-  message: string
+  key: MessageKey
+  params?: Record<string, string | number>
   nodeId?: string
 }
 
@@ -63,29 +66,7 @@ export const WORKFLOW_FILENAME = 'workflow.json'
 
 export const NODE_TYPES: FlowNodeType[] = ['start', 'task', 'decision', 'end', 'io']
 
-export const NODE_TYPE_LABELS: Record<FlowNodeType, string> = {
-  start: '开始',
-  task: '任务',
-  decision: '判断',
-  end: '结束',
-  io: '输入/输出',
-}
-
-export const NODE_ACTION_LABELS: Record<FlowActionKind, string> = {
-  none: '无',
-  'open-file': '打开文件',
-  'run-script': '运行脚本',
-  'open-folder': '定位目录',
-}
-
 export const NODE_STATUSES: FlowStatus[] = ['idle', 'active', 'done', 'error']
-
-export const NODE_STATUS_LABELS: Record<FlowStatus, string> = {
-  idle: '未开始',
-  active: '进行中',
-  done: '已完成',
-  error: '出错',
-}
 
 export function isValidNodeType(value: unknown): value is FlowNodeType {
   return typeof value === 'string' && (NODE_TYPES as string[]).includes(value)
@@ -138,9 +119,9 @@ export function statusStrokeVar(status: FlowStatus | undefined): string {
 }
 
 /** 空骨架：只有一个开始节点，不伪造业务流程。 */
-export function createEmptyGraph(): FlowGraph {
+export function createEmptyGraph(startLabel = ''): FlowGraph {
   return {
-    nodes: [{ id: 'n1', label: '开始', type: 'start', x: 0, y: 0 }],
+    nodes: [{ id: 'n1', label: startLabel, type: 'start', x: 0, y: 0 }],
     edges: [],
   }
 }
@@ -196,7 +177,7 @@ function sanitizeGraph(raw: unknown): FlowGraph | null {
     seen.add(id)
     const node: FlowNode = {
       id,
-      label: typeof r.label === 'string' && r.label ? r.label : '节点',
+      label: typeof r.label === 'string' && r.label ? r.label : id,
       type: isValidNodeType(r.type) ? r.type : 'task',
       x: typeof r.x === 'number' && Number.isFinite(r.x) ? r.x : 0,
       y: typeof r.y === 'number' && Number.isFinite(r.y) ? r.y : 0,
@@ -268,11 +249,11 @@ export function validateEdge(
   graph: FlowGraph,
   from: string,
   to: string,
-): { ok: boolean; reason?: string } {
-  if (!from || !to) return { ok: false, reason: '连线端点无效' }
-  if (from === to) return { ok: false, reason: '不能连接到节点自身' }
+): { ok: boolean; reasonKey?: MessageKey; reasonParams?: Record<string, string> } {
+  if (!from || !to) return { ok: false, reasonKey: 'flow.issues.invalidEndpoint' }
+  if (from === to) return { ok: false, reasonKey: 'flow.issues.selfEdge' }
   if (graph.edges.some((e) => e.from === from && e.to === to)) {
-    return { ok: false, reason: '这条连线已存在' }
+    return { ok: false, reasonKey: 'flow.issues.duplicateEdge' }
   }
   return { ok: true }
 }
@@ -284,27 +265,28 @@ export function validateGraph(graph: FlowGraph): FlowIssue[] {
 
   const startNodes = graph.nodes.filter((n) => n.type === 'start')
   if (startNodes.length === 0) {
-    issues.push({ level: 'error', message: '缺少开始节点' })
+    issues.push({ level: 'error', key: 'flow.issues.missingStart' })
   } else if (startNodes.length > 1) {
     issues.push({
       level: 'error',
-      message: `开始节点只能有一个（当前 ${startNodes.length} 个）`,
+      key: 'flow.issues.multipleStarts',
+      params: { count: startNodes.length },
     })
   }
   if (!graph.nodes.some((n) => n.type === 'end')) {
-    issues.push({ level: 'warn', message: '缺少结束节点' })
+    issues.push({ level: 'warn', key: 'flow.issues.missingEnd' })
   }
 
   const edgeKeys = new Set<string>()
   for (const e of graph.edges) {
     if (e.from === e.to) {
-      issues.push({ level: 'error', message: `节点「${e.from}」存在自环连线` })
+      issues.push({ level: 'error', key: 'flow.issues.selfLoop', params: { id: e.from } })
     } else if (!nodeIds.has(e.from) || !nodeIds.has(e.to)) {
-      issues.push({ level: 'error', message: '存在指向不存在节点的连线' })
+      issues.push({ level: 'error', key: 'flow.issues.danglingEdge' })
     }
     const key = `${e.from}->${e.to}`
     if (edgeKeys.has(key)) {
-      issues.push({ level: 'error', message: '存在重复连线' })
+      issues.push({ level: 'error', key: 'flow.issues.duplicateEdge' })
     }
     edgeKeys.add(key)
   }
@@ -318,7 +300,8 @@ export function validateGraph(graph: FlowGraph): FlowIssue[] {
   if (isolated.length > 0) {
     issues.push({
       level: 'warn',
-      message: `孤立节点：${isolated.map((n) => n.label).join('、')}`,
+      key: 'flow.issues.isolated',
+      params: { labels: isolated.map((n) => n.label).join(', ') },
     })
   }
 
@@ -328,7 +311,8 @@ export function validateGraph(graph: FlowGraph): FlowIssue[] {
     if (outCount < 2) {
       issues.push({
         level: 'warn',
-        message: `判断节点「${n.label}」缺少分支（当前 ${outCount} 条出边）`,
+        key: 'flow.issues.decisionBranch',
+        params: { label: n.label, count: outCount },
         nodeId: n.id,
       })
     }

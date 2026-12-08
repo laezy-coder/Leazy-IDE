@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { getLeazy } from '@/lib/leazy'
+import { useI18n } from '@/i18n'
+import { relativeTime } from '@/i18n/keys'
 import { Icon, FileIcon } from './Icon'
 
 interface TimelinePanelProps {
@@ -20,19 +22,8 @@ interface TimelineEntry {
   type: string
 }
 
-function formatTime(ts: number): string {
-  const d = new Date(ts)
-  const now = Date.now()
-  const diff = now - ts
-  if (diff < 60000) return '刚刚'
-  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`
-  if (diff < 604800000) return `${Math.floor(diff / 86400000)} 天前`
-  return d.toLocaleDateString('zh-CN')
-}
-
-
 export function TimelinePanel({ workspacePath, activeFilePath, onOpenFile }: TimelinePanelProps) {
+  const { t } = useI18n()
   const [entries, setEntries] = useState<TimelineEntry[]>([])
   const [loading, setLoading] = useState(false)
 
@@ -78,20 +69,22 @@ export function TimelinePanel({ workspacePath, activeFilePath, onOpenFile }: Tim
   }, [scanTimeline])
 
   if (!workspacePath) {
-    return <p className="px-3 py-3 text-[11px] text-fg-muted">未打开工作区</p>
+    return <p className="px-3 py-3 text-[11px] text-fg-muted">{t('timeline.noWorkspace')}</p>
   }
 
   if (loading) {
-    return <p className="px-3 py-3 text-[11px] text-fg-muted">扫描中…</p>
+    return <p className="px-3 py-3 text-[11px] text-fg-muted">{t('timeline.scanning')}</p>
   }
 
   if (entries.length === 0) {
-    return <p className="px-3 py-3 text-[11px] text-fg-muted">无文件记录</p>
+    return <p className="px-3 py-3 text-[11px] text-fg-muted">{t('timeline.empty')}</p>
   }
 
   return (
     <div className="py-1.5">
-      <div className="eyebrow px-3 pb-1 pt-1.5">最近修改（{entries.length}）</div>
+      <div className="eyebrow px-3 pb-1 pt-1.5">
+        {t('timeline.recentModified', { count: entries.length })}
+      </div>
       <ul className="space-y-px px-1.5">
         {entries.map((entry) => {
           const isActive = entry.path === activeFilePath
@@ -109,7 +102,9 @@ export function TimelinePanel({ workspacePath, activeFilePath, onOpenFile }: Tim
               >
                 <FileIcon name={entry.name} size={14} className="text-fg-subtle" />
                 <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                <span className="shrink-0 text-[10px] tabular-nums text-fg-subtle">{formatTime(entry.mtime)}</span>
+                <span className="shrink-0 text-[10px] tabular-nums text-fg-subtle">
+                  {relativeTime(t, entry.mtime)}
+                </span>
               </button>
             </li>
           )

@@ -565,6 +565,50 @@ select {
 .md-body hr { border: none; border-top: 1px solid var(--line); margin: 1em 0; }
 .md-body img { border-radius: 6px; max-width: 100%; }
 
+/* 对话里的 Markdown 比文件预览更紧凑 */
+.chat-md { font-size: 13px; line-height: 1.65; }
+.chat-md > :first-child { margin-top: 0; }
+.chat-md > :last-child { margin-bottom: 0; }
+.chat-md pre { max-width: 100%; }
+.chat-md h1 { font-size: 1.45em; }
+.chat-md h2 { font-size: 1.3em; }
+.chat-md .md-code-block {
+  margin: 0.6em 0;
+  overflow: hidden;
+  border: 1px solid var(--line-subtle);
+  border-radius: 8px;
+  background: var(--bg-base);
+}
+.chat-md .md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  border-bottom: 1px solid var(--line-subtle);
+  background: var(--bg-elevated);
+  color: var(--fg-subtle);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.chat-md .md-code-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.chat-md .md-code-action {
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 10.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: background-color 120ms ease;
+}
+.chat-md .md-code-action:hover { background: var(--accent-soft); }
+.chat-md .md-code-block > pre { margin: 0; border-radius: 0; }
+
 /* ── Motion ────────────────────────────────────────────────────────── */
 @keyframes leazy-fade-in {
   from { opacity: 0; transform: translateY(4px) scale(0.995); }

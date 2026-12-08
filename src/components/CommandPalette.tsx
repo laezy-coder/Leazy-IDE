@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
+import { useI18n } from '@/i18n'
 import { Icon } from './Icon'
 
 export interface PaletteCommand {
@@ -62,6 +63,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   const listRef = useRef<HTMLDivElement | null>(null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useFocusTrap(dialogRef, open)
+  const { t } = useI18n()
   const mac = isMacPlatform()
 
   const filtered = useMemo(
@@ -116,7 +118,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="命令面板"
+        aria-label={t('palette.aria')}
         tabIndex={-1}
         className="animate-modal w-[600px] max-w-[92%] overflow-hidden rounded-xl border border-line bg-bg-panel shadow-float"
         onClick={(e) => e.stopPropagation()}
@@ -145,14 +147,14 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
                 runAt(index)
               }
             }}
-            placeholder="输入命令名称…"
+            placeholder={t('palette.placeholder')}
             className="h-full flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-fg-subtle"
           />
           <span className="kbd shrink-0">Esc</span>
         </div>
         <div ref={listRef} className="max-h-[52vh] overflow-auto p-1.5">
           {filtered.length === 0 && (
-            <p className="px-3 py-6 text-center text-xs text-fg-subtle">没有匹配的命令</p>
+            <p className="px-3 py-6 text-center text-xs text-fg-subtle">{t('palette.noResults')}</p>
           )}
           {filtered.map((cmd, i) => (
             <button
@@ -185,17 +187,17 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           <span className="flex items-center gap-1">
             <span className="kbd">↑</span>
             <span className="kbd">↓</span>
-            选择
+            {t('palette.select')}
           </span>
           <span className="flex items-center gap-1">
             <span className="kbd">↵</span>
-            执行
+            {t('palette.run')}
           </span>
           <span className="flex items-center gap-1">
             <span className="kbd">Esc</span>
-            关闭
+            {t('palette.close')}
           </span>
-          <span className="ml-auto text-fg-subtle">也可输入快捷键查找</span>
+          <span className="ml-auto text-fg-subtle">{t('palette.shortcutHint')}</span>
         </div>
       </div>
     </div>
