@@ -111,7 +111,12 @@ async function doInitPersistence(): Promise<void> {
   try {
     const dbPath = join(app.getPath('userData'), 'leazy.db')
     // 动态 require：即使 @prisma/client 未生成，也不会导致模块加载崩溃
-    const mod = require('@prisma/client') as {
+    // 打包后 @prisma/client 与生成的 .prisma/client 通过 extraResources 放在
+    // resources/prisma/node_modules 下（electron-builder 不会收集非依赖的 .prisma 目录）。
+    const clientEntry = app.isPackaged
+      ? join(process.resourcesPath, 'prisma', 'node_modules', '@prisma', 'client')
+      : '@prisma/client'
+    const mod = require(clientEntry) as {
       PrismaClient: new (opts: { datasources: { db: { url: string } } }) => PrismaLike
     }
     const client = new mod.PrismaClient({ datasources: { db: { url: `file:${dbPath}` } } })

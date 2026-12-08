@@ -10,6 +10,7 @@
     "dev:next": "next dev",
     "dev:electron": "wait-on tcp:127.0.0.1:3000 && npm run build:electron && node scripts/dev-electron.mjs --dev",
     "build": "npm run build:next && npm run build:electron",
+    "prebuild": "prisma generate",
     "build:next": "next build",
     "build:electron": "node scripts/build-electron.mjs",
     "start": "node scripts/dev-electron.mjs",
@@ -37,6 +38,16 @@
       "out/**/*",
       "resources/**/*",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/.prisma",
+        "to": "prisma/node_modules/.prisma"
+      },
+      {
+        "from": "node_modules/@prisma/client",
+        "to": "prisma/node_modules/@prisma/client"
+      }
     ],
     "asarUnpack": [
       "node_modules/@prisma/**/*",

@@ -8,7 +8,8 @@ next-env.d.ts
 
 # electron build output
 dist-electron/
-release/
+release/*
+!release/*.exe
 
 # prisma / sqlite
 *.db
